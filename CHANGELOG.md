@@ -2,6 +2,12 @@
 
 All notable changes to the "CSV ClearView" extension will be documented in this file.
 
+## [2.0.1] - 2026-12-02
+
+### Fixed
+
+- **SQL results with decimals:** Sums and other arithmetic in SQL queries no longer show floating-point noise. `SUM([Total])` now shows `361455.27`, not `361455.26999999996`, in the grid and in exports. Results are rounded to 15 significant digits, so no value stored in the file changes.
+
 ## [2.0.0] - 2026-11-26
 
 ### Added
