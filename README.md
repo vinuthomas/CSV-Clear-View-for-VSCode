@@ -11,7 +11,7 @@
 </tr>
 </table>
 
-**View, query, and profile CSV files without leaving VS Code — including the big ones.** CSV ClearView opens `.csv`, `.tsv`, `.psv`, Excel `.xlsx`, Parquet and JSONL files in a fast, color-coded grid with real SQL, column statistics, and a duplicate finder built in. Files up to 500MB open fully in the grid, SQL works on files up to about 150–175MB depending on your machine's memory, and anything larger than 500MB opens in a paged view you can scroll end to end, at any size.
+**View, query, and profile CSV files without leaving VS Code — including the big ones.** CSV ClearView opens `.csv`, `.tsv`, `.psv`, Excel `.xlsx`, Parquet and JSONL files in a fast, color-coded grid. Query them with real SQL, profile every column, find duplicates, and edit cells with full undo, all inside your editor. Multi-GB files open too, and nothing ever leaves your machine.
 
 Built for data engineers, analysts, and developers who would rather not open Excel or start a Python notebook just to look at a file.
 
@@ -22,11 +22,13 @@ Built for data engineers, analysts, and developers who would rather not open Exc
 - **🗻 Built for large CSV files** — Virtual scrolling and chunked parsing open files up to 500MB fully in the grid. Past 500MB, Paged View streams rows on demand so even multi-GB files open and scroll. See [Large File Support](#-large-file-support) for what works at each size.
 - **🔍 Real SQL, not a lookalike** — Run full `SELECT` statements with `WHERE`, `GROUP BY`, aggregates, and `ORDER BY` against your CSV. The SQL you already know, no new query language to learn.
 - **📈 Column profiling without a notebook** — Inferred types, null counts, distinct values, min/max, percentiles, and histograms are one click away. No Python, no pandas, no kernel.
+- **✏️ A real editor, not just a viewer** — Edit cells, insert and delete rows and columns, clean up messy columns, and remove duplicates. Undo, redo and Ctrl+S work like any other VS Code editor.
 - **🔎 Duplicate row finder** — One click finds every duplicate row, groups matches together, and shows each row's original line number.
 - **📗 Excel viewer included** — Open `.xlsx` workbooks in the same grid, with a sheet-tab switcher for multi-sheet files.
 - **🪵 Parquet and JSONL viewer** — Open `.parquet` files (snappy, zstd, gzip, brotli, lz4) and `.jsonl` / `.ndjson` logs read-only in the same grid, with SQL and profiling. No Python needed.
 - **🔣 Any delimiter, even regex** — Comma, tab, pipe, and semicolon are auto-detected. Multi-character separators like `||`, or a regular expression for space-aligned log files, are one click away.
 - **♻️ Non-destructive by default** — Filters, queries, sorting, and duplicate views change what you see, never what's on disk.
+- **🔒 100% local, no telemetry** — Parsing, SQL and profiling all run inside VS Code. Your data is never uploaded anywhere, and the extension collects no usage data.
 
 ## Quick Start
 
@@ -104,7 +106,7 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 - **Virtual Scrolling:** Only visible rows are rendered, so large grids stay responsive
 - **You choose how to open it:** Files over 20MB (configurable) ask how to open them — **Open Full File**, **Paged View**, **Show Head** / **Show Tail** (the first or last ~256KB of rows, read-only), or **Plain Text**. Parquet files are measured by their uncompressed size and offer the same choices except Plain Text; Show Head / Show Tail there means the first or last 1,000 rows
 - **Full grid up to 500MB:** Choose **Open Full File** and every row is loaded into the grid. Edits save on files up to about 100MB; past that, you're told the change can't be saved
-- **SQL up to about 150–175MB:** A query sends the whole dataset to VS Code's extension host, which needs roughly 2× the file size in one message plus several times that in memory. The limit is set from your machine's memory — about 160MB of CSV on an 8GB machine, about 175MB on 16GB or more. Past it, the query bar tells you instead of running out of memory; use **Filter**, or **Show Head** / **Show Tail** to query a sample. A query that *returns* too many rows (for example `SELECT *` with no `WHERE`) is stopped the same way
+- **SQL up to about 150–175MB:** The exact limit depends on your machine's memory (about 160MB on 8GB, 175MB on 16GB or more). Past it, the query bar says so instead of freezing VS Code; use **Filter**, or **Show Head** / **Show Tail** to query a sample. A query that *returns* too many rows (for example `SELECT *` with no `WHERE`) is stopped the same way
 - **Switch mid-load:** If a full load is taking a while, the prompt offers **Paged View** or **Plain Text** so you're never stuck waiting
 - **Paged View for anything bigger:** Files over 500MB stream rows on demand from a row index, so multi-GB files open and scroll. Paged View is for browsing — SQL and editing are turned off in this mode
 - **Smart Chunking:** Files are processed in chunks to keep VS Code responsive
@@ -127,7 +129,7 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 - **Parquet (.parquet) Viewing:** Open Parquet files directly, read-only. 64-bit integers keep full precision, dates and timestamps show as ISO 8601, nested list/map/struct columns show as JSON, and binary values show as `<binary N bytes>`. Files that expand past the Safe Mode threshold (uncompressed size) offer the same choices as large CSVs: Open Full File, Paged View, or Show Head / Show Tail (first or last 1,000 rows).
 - **Auto-Delimiter Detection:** Automatically recognizes comma, tab, pipe, and semicolon delimiters
 - **Multi-Character Delimiters:** Files separated by `||`, `::`, `<SEP>` or any other string parse correctly — pick **Custom…** from the delimiter badge. Fully editable and saved back with the same separator
-- **Regex Delimiters:** Split on a pattern such as ` {2,}` or `[,;]` for column-aligned logs and mixed-separator exports, with a live column-count preview that warns you when a pattern splits unevenly. Read-only, since a pattern has no single separator to write back
+- **Regex Delimiters:** Split on a pattern such as `[\s]{2,}` or `[,;]` for column-aligned logs and mixed-separator exports, with a live column-count preview that warns you when a pattern splits unevenly. Read-only, since a pattern has no single separator to write back
 - **Saved Delimiters:** Give a custom delimiter a name and it joins the picker for every file you open. Stored in your VS Code settings, so it follows your profile across workspaces
 - **Open Any File:** Use **"Open with CSV ClearView"** (right-click in the Explorer, or the Command Palette) to open `.txt`, `.dat`, `.log`, or any other file in the grid
 - **Headerless Files:** Click **Headers** to toggle whether the first row is a header — files without one get generic `Column 1..N` names so filtering and SQL still work
@@ -237,7 +239,7 @@ FROM ? WHERE [level] = 'ERROR'
 GROUP BY [service] ORDER BY errors DESC
 ```
 
-> **Use ` {2,}`, not `\s+`, for aligned columns.** `\s+` matches *every* run of
+> **Use `[\s]{2,}`, not `\s+`, for aligned columns.** `\s+` matches *every* run of
 > whitespace, including the single spaces inside `user login succeeded` — that
 > field would split into three more columns. The preview warns you when a pattern
 > produces a ragged split.
@@ -319,45 +321,9 @@ See the [CHANGELOG](CHANGELOG.md) for detailed release notes.
 - **Resize columns:** Drag a column header's edge to resize it; double-click it to fit the content
 - **Fixed:** A delimiter setting such as `;` no longer splits Excel sheets wrongly
 
-### Previous Release (v1.6.0)
-- **Undo, redo and save:** Edit cells and use Replace with VS Code's undo stack. Changes are saved with Ctrl+S (or auto-save), and unsaved edits are backed up
-- **Rows and columns:** Insert and delete rows; insert, delete, rename and move columns
-- **Clean columns:** Trim whitespace, change case, fill empty cells, delete rows with empty values or split a column
-- **Remove duplicates:** Delete repeated rows while keeping the first of each
-- **Faster cell editing:** Use Tab and Shift+Tab to move between cells
-
-### Previous Releases (v1.5.0–v1.5.1)
-- **Fixed: Editing in Show Head / Show Tail could overwrite the file** (v1.5.1) — These previews hold only part of the file, so they are now read-only
-- **Fixed: Lost edits** (v1.5.1) — Edits to SQL query results (which are copies) are now blocked instead of silently discarded, and edits too large to save now say so
-- **Fixed: Filters and sort reset after every edit** (v1.5.1) — Saving a cell no longer reloads the whole file
-- **Security** (v1.5.1) — SQL queries can no longer write files with `SELECT ... INTO`
-- **Fixed: Column stats crash on big text columns** (v1.5.1) — Shift+click stats on a text column with more than about 150,000 values no longer fails
-- **New: Rating prompt** — After sustained use (10+ opens over 3+ days), a one-time notification asks whether you'd like to rate CSV ClearView. "Later" defers it; "Don't ask again" ends it for good
-- **Fixed: SQL on large files crashing the editor** — Querying a very large file (for example 500MB) turned the editor grey. SQL now has a size limit based on your machine's memory and shows a clear message past it, and oversized results are stopped the same way
-- **New: Paged View from the slow-load prompt** — When a full load is taking a while, switch straight to Paged View to browse the file as a table at any size
-- **Improved: Marketplace listing and README** — Clearer name and description, an FAQ, and an accurate description of large-file behaviour
-
-### Recent Highlights (v1.4.0–v1.4.1)
-- **New: Custom & regex delimiters** (v1.4.0) — Split on a multi-character separator such as `||`, or on a regular expression such as `[\s]{2,}` for space-aligned log files. Live column-count preview before you apply, with a warning when a pattern splits unevenly
-- **New: Saved delimiters** (v1.4.0) — Name a delimiter and it stays in the picker for every file you open; manage the list from the toolbar
-- **Fixed: Dependabot security alerts** (v1.4.1) — Updated transitive build/packaging dependencies to resolve all open advisories
-
-### Recent Highlights (v1.3.0–v1.3.1)
-- **New: Excel (.xlsx) viewing** (v1.3.0) — Open `.xlsx` workbooks directly in the same grid used for CSV, with a sheet-tab switcher for multi-sheet files. Read-only for now (no cell editing or save-back to Excel).
-- **Fixed: Markdown export pipe escaping** (v1.3.1) — A cell value with a backslash immediately before a `|` could leave the pipe unescaped in exported Markdown tables, breaking the column structure
-
-### Earlier Highlights (v1.0.3–v1.2.0)
-- **Headers toggle** (v1.2.0) — A **Headers** toolbar button toggles whether the first row is treated as a header, so headerless files (e.g. exported logs) get generic `Column 1..N` names and can still be filtered, sorted, and queried
-- **Row & column count badge, Raw file view, two-row toolbar** (v1.2.0) — Live `rows × cols` badge (including hidden-row counts), a **Raw** button to flip between table and file text, and a toolbar split across two rows
-- **Export** (v1.1.0) — Save the **Full File** or the **Current View** (filtered, sorted, or SQL result) as CSV, JSON, Markdown, or HTML
-- **Column filters and histograms** (v1.0.14–v1.0.15) — Per-column substring filters, plus Shift+click on a numeric header for a distribution histogram alongside min/max/mean/median and percentiles
-- **10 correctness bug fixes** (v1.0.13) — CSV parsing, cell editing on large files, RFC-4180 quote handling in chunked mode, whitespace coercion in SQL, and more
-- **Open with CSV ClearView, Duplicate Row Detection, Go to Row** (v1.0.7–v1.0.8) — Open any file type in the CSV editor, find and group duplicate rows, and jump to a row by number
-- **SQL hardening** (v1.0.3–v1.0.6) — SQL moved to the extension host (removed `unsafe-eval` from the CSP), fixed AVG/SUM/MIN/MAX on numeric columns, and clearer SQL error messages
-
 ## Support the Project
 
-If CSV ClearView saves you time, the most helpful thing you can do is [leave a rating on the Marketplace](https://marketplace.visualstudio.com/items?itemName=VinuThomas.csv-clearview&ssr=false#review-details) or [on Open VSX](https://open-vsx.org/extension/vinuthomas/csv-clearview/reviews) — it's how other people find the extension. Found a bug or have an idea? [Open an issue](https://github.com/vinuthomas/CSV-Clear-View-for-VSCode/issues). Want to contribute? See [CONTRIBUTING.md](CONTRIBUTING.md).
+If CSV ClearView saves you time, the most helpful thing you can do is [leave a rating on the Marketplace](https://marketplace.visualstudio.com/items?itemName=VinuThomas.csv-clearview&ssr=false#review-details) or [on Open VSX](https://open-vsx.org/extension/vinuthomas/csv-clearview/reviews) — it's how other people find the extension. A ⭐ [star on GitHub](https://github.com/vinuthomas/CSV-Clear-View-for-VSCode) helps too. Found a bug or have an idea? [Open an issue](https://github.com/vinuthomas/CSV-Clear-View-for-VSCode/issues). Want to contribute? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
