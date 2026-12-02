@@ -15,7 +15,7 @@
 
 Built for data engineers, analysts, and developers who would rather not open Excel or start a Python notebook just to look at a file.
 
-![CSV ClearView showing a CSV file as a color-coded grid with sticky header and alternating rows in VS Code](screenshots/csv-colored-columns.png)
+![Demo: finding and removing duplicate rows, column statistics popovers, and a SQL GROUP BY query in CSV ClearView](screenshots/csv-clearview-demo.gif)
 
 ## Why CSV ClearView?
 
@@ -41,9 +41,9 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 
 ## Screenshots
 
-![Demo: finding and removing duplicate rows, column statistics popovers, and a SQL GROUP BY query in CSV ClearView](screenshots/csv-clearview-demo.gif)
+![CSV ClearView showing a CSV file as a color-coded grid with sticky header and alternating rows in VS Code](screenshots/csv-colored-columns.png)
 
-*Find and remove duplicate rows, Shift+click a column for instant stats, then run a SQL `GROUP BY` — all in about 30 seconds.*
+*Every column gets its own color, with a sticky header and zebra rows, in dark and light themes.*
 
 ![SQL query bar running a SELECT query against a CSV file in VS Code](screenshots/csv-sql-query.png)
 
