@@ -32,3 +32,7 @@ tests/**
 CLAUDE.md
 GEMINI.md
 QODER.md
+TODO.md
+
+# README images are served from GitHub (vsce rewrites relative links), not the VSIX
+screenshots/**

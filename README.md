@@ -41,6 +41,10 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 
 ## Screenshots
 
+![Demo: finding and removing duplicate rows, column statistics popovers, and a SQL GROUP BY query in CSV ClearView](screenshots/csv-clearview-demo.gif)
+
+*Find and remove duplicate rows, Shift+click a column for instant stats, then run a SQL `GROUP BY` — all in about 30 seconds.*
+
 ![SQL query bar running a SELECT query against a CSV file in VS Code](screenshots/csv-sql-query.png)
 
 *Run SQL SELECT queries directly on your CSV. Filter, sort, and aggregate — powered by a full in-memory SQL engine.*
