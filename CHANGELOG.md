@@ -8,6 +8,10 @@ All notable changes to the "CSV ClearView" extension will be documented in this 
 
 - **SQL results with decimals:** Sums and other arithmetic in SQL queries no longer show floating-point noise. `SUM([Total])` now shows `361455.27`, not `361455.26999999996`, in the grid and in exports. Results are rounded to 15 significant digits, so no value stored in the file changes.
 
+### Security
+
+- **Dependency updates:** `glob` 14.0.7 and `minimatch` 11.0.10 (pattern-matching memory and CPU exhaustion), `cross-spawn` 7.1.2 (command injection on Windows), `ws` 7.5.14 (memory exhaustion) and `terser` 5.51.4 (source leak in source maps). All come in through other packages; `npm audit` reports no known vulnerabilities.
+
 ## [2.0.0] - 2026-11-26
 
 ### Added
