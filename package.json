@@ -6,6 +6,11 @@
   "version": "2.0.0",
   "license": "MIT",
   "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0B1F4D",
+    "theme": "dark"
+  },
+  "pricing": "Free",
   "repository": {
     "type": "git",
     "url": "https://github.com/vinuthomas/CSV-Clear-View-for-VSCode"
@@ -35,23 +40,23 @@
     "jsonl",
     "ndjson",
     "parquet",
+    "parquet viewer",
+    "jsonl viewer",
+    "json lines",
+    "comma separated values",
+    "tabular data",
+    "dataframe",
     "data viewer",
     "table viewer",
     "sql",
     "csv sql",
     "spreadsheet",
-    "grid",
     "data analysis",
     "data profiling",
-    "statistics",
     "duplicates",
     "large files",
     "log viewer",
-    "log parsing",
-    "regex",
-    "delimiters",
-    "semicolon",
-    "editor"
+    "log parsing"
   ],
   "activationEvents": [
     "onLanguage:csv",
