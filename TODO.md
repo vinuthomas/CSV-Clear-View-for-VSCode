@@ -34,7 +34,6 @@ Follow-ups to the features built from that analysis:
 | --- | --- |
 | Try the web build on vscode.dev | `dist/web/extension.js` is only smoke-tested in a sandbox (`tests/webBundle.test.js`). Run it with `npx @vscode/test-web --extensionDevelopmentPath=.` or sideload it on vscode.dev before advertising web support. |
 | Hidden columns in exports and Paged View | Hide is view-only: exports and SQL still include hidden columns, and Paged View headers have no menu. |
-| Excel on the web | The web build leaves ExcelJS out, because its browser bundle embeds a cryptography polyfill that trips "bundled crypto" scanners. Needs a crypto-free xlsx reader. |
 | Gzip write-back, `.jsonl.gz` | `.csv.gz` / `.tsv.gz` open read-only and whole (500 MB uncompressed cap). |
 | Chart export | The quick chart cannot be saved as PNG/SVG yet. |
 

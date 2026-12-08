@@ -6,6 +6,13 @@ export function csvEscapeField(value: string): string {
 	return value;
 }
 
+/** CSV text for rows of cell values (string, number, boolean, Date or null), as read-excel-file returns them. */
+export function rowsToCsv(rows: readonly (readonly unknown[])[]): string {
+	return rows.map(row => row.map(v =>
+		csvEscapeField(v === null || v === undefined ? '' : v instanceof Date ? (isNaN(v.getTime()) ? '' : v.toISOString()) : String(v))
+	).join(',') + '\r\n').join('');
+}
+
 function jsonValueToString(value: unknown): string {
 	if (value === null || value === undefined) { return ''; }
 	if (typeof value === 'string') { return value; }

@@ -49,9 +49,6 @@ const webConfig = {
     mainFields: ['browser', 'module', 'main'],
     // src/csvEditor.ts checks for these at run time and falls back to vscode.workspace.fs.
     fallback: { fs: false, os: false },
-    // ExcelJS's browser build embeds a full cryptography polyfill (ciphers, elliptic curves),
-    // which trips "bundled crypto" scanners. Leave it out: Excel is desktop-only.
-    alias: { exceljs: false },
   },
   // One file: a web extension cannot load extra chunks from disk.
   optimization: { splitChunks: false },

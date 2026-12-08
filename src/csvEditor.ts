@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
-import * as ExcelJS from 'exceljs';
 import * as os from 'os';
 import { maybePromptForReview } from './reviewPrompt';
 import { computeSqlPayloadLimit, estimateJsonBytes, formatMB } from './sqlLimits';
 import { validateSqlQuery } from './sqlValidate';
 import { cleanFloatNoise } from './sqlResult';
 import { diffText, applyChange } from './textDiff';
-import { csvEscapeField, jsonlToCsv } from './toCsv';
+import { csvEscapeField, jsonlToCsv, rowsToCsv } from './toCsv';
+import readXlsx from 'read-excel-file/universal-single-thread';
 import { openParquet, readParquetLines, ParquetFile } from './parquet';
 import { gunzip, isGzipPath } from './gzip';
 
@@ -98,42 +98,11 @@ async function writeSavedDelimiters(list: SavedDelimiter[]): Promise<void> {
 	);
 }
 
-/** Resolve an ExcelJS cell to its display string (formula results, rich text, dates). */
-function excelCellToString(cell: ExcelJS.Cell): string {
-	let value: unknown = cell.value;
-	if (value === null || value === undefined) { return ''; }
-
-	if (typeof value === 'object') {
-		if ('result' in (value as any)) {
-			value = (value as any).result;
-		} else if ('richText' in (value as any)) {
-			value = (value as any).richText.map((run: any) => run.text).join('');
-		} else if ('text' in (value as any)) {
-			value = (value as any).text;
-		} else if (value instanceof Date) {
-			return value.toISOString();
-		} else if ('hyperlink' in (value as any)) {
-			value = (value as any).text ?? (value as any).hyperlink;
-		}
-	}
-
-	if (value === null || value === undefined) { return ''; }
-	if (value instanceof Date) { return value.toISOString(); }
-	return String(value);
-}
-
-/** Convert an ExcelJS worksheet into CSV text, using its declared column count for ragged rows. */
-function worksheetToCsv(worksheet: ExcelJS.Worksheet): string {
-	const lines: string[] = [];
-	worksheet.eachRow({ includeEmpty: true }, row => {
-		const fields: string[] = [];
-		const colCount = Math.max(worksheet.columnCount, row.cellCount);
-		for (let col = 1; col <= colCount; col++) {
-			fields.push(csvEscapeField(excelCellToString(row.getCell(col))));
-		}
-		lines.push(fields.join(','));
-	});
-	return lines.join('\r\n') + (lines.length ? '\r\n' : '');
+/** A parsed workbook, reduced to what the grid needs. */
+interface SheetBook {
+	names: string[];
+	/** CSV text of a sheet, or undefined when there is no sheet of that name. */
+	csv(name: string): string | undefined;
 }
 
 const CHUNKED_MODE_THRESHOLD = 500 * 1024 * 1024; // 500 MB
@@ -283,16 +252,18 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 
 		// Parsed workbook, cached for the lifetime of the panel (Excel files only).
 		// Re-parsing per sheet-switch or file-change would be wasteful.
-		let workbook: ExcelJS.Workbook | null = null;
+		let workbook: SheetBook | null = null;
 		let activeSheetName: string | null = null;
-		const ensureWorkbook = async (): Promise<ExcelJS.Workbook> => {
+		const ensureWorkbook = async (): Promise<SheetBook> => {
 			if (workbook) { return workbook; }
-			const wb = new ExcelJS.Workbook();
 			const bytes = await vscode.workspace.fs.readFile(document.uri);
-			const NodeBuffer = (globalThis as any).Buffer; // absent in the web host, where ExcelJS's browser build takes the bytes as they are
-			await wb.xlsx.load((NodeBuffer ? NodeBuffer.from(bytes) : bytes) as any);
-			workbook = wb;
-			return wb;
+			// trim: false keeps cell text exactly as stored.
+			const sheets = await readXlsx(bytes, { trim: false });
+			workbook = {
+				names: sheets.map(s => s.sheet),
+				csv: name => { const s = sheets.find(x => x.sheet === name); return s && rowsToCsv(s.data); }
+			};
+			return workbook;
 		};
 
 		// Parquet footer (schema, row count, row groups), cached like the workbook.
@@ -411,18 +382,12 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 				let parquetExtras: Record<string, number> | undefined;
 
 				if (isExcel) {
-					if (typeof ExcelJS.Workbook !== 'function') {
-						// shortcut: the web build ships without ExcelJS (see webpack.config.js); add a crypto-free xlsx reader if web users ask
-						vscode.window.showErrorMessage('CSV ClearView: Excel files are not supported in VS Code for the Web yet. Open this workbook in desktop VS Code.');
-						return;
-					}
 					const wb = await ensureWorkbook();
-					if (!activeSheetName || !wb.getWorksheet(activeSheetName)) {
-						activeSheetName = wb.worksheets[0]?.name ?? null;
+					if (!activeSheetName || !wb.names.includes(activeSheetName)) {
+						activeSheetName = wb.names[0] ?? null;
 					}
-					const worksheet = activeSheetName ? wb.getWorksheet(activeSheetName) : undefined;
-					text = worksheet ? worksheetToCsv(worksheet) : '';
-					excelSheets = wb.worksheets.map(ws => ws.name);
+					text = (activeSheetName && wb.csv(activeSheetName)) || '';
+					excelSheets = wb.names;
 					excelActiveSheet = activeSheetName ?? undefined;
 				} else if (isJsonl) {
 					// The whole file and its CSV copy are held in memory at once.
@@ -834,7 +799,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 				case 'switchSheet': {
 					if (!isExcel || typeof e.sheetName !== 'string') { return; }
 					const wb = await ensureWorkbook();
-					if (!wb.getWorksheet(e.sheetName)) { return; }
+					if (!wb.names.includes(e.sheetName)) { return; }
 					activeSheetName = e.sheetName;
 					updateWebview();
 					return;

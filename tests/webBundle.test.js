@@ -23,6 +23,7 @@ function assert(condition, testName) {
     else { failed++; console.log(`  ❌ ${testName}`); }
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const root = path.join(__dirname, '..');
 execFileSync(process.execPath, [path.join(root, 'node_modules', 'webpack', 'bin', 'webpack.js')], { cwd: root, stdio: 'pipe' });
 
@@ -147,11 +148,24 @@ async function open(filePath) {
     errors.length = 0;
 
     const xlsx = await open('/data/book.xlsx');
-    assert(xlsx.update === null && errors.length === 1 && /Excel files are not supported in VS Code for the Web/.test(errors[0]),
-        'Excel says it is desktop-only instead of failing silently');
-    errors.length = 0;
+    assert(!!xlsx.update && same(xlsx.update.sheets, ['Summary', 'Sales Data', '2026 Q1']) && xlsx.update.activeSheet === 'Summary',
+        'Excel workbook opens with its sheet list');
+    await xlsx.handler({ type: 'switchSheet', sheetName: 'Sales Data' });
+    const updates = () => xlsx.messages.filter(m => m.type === 'update');
+    for (let i = 0; i < 200 && updates().length < 2; i++) { await new Promise(resolve => setTimeout(resolve, 25)); } // the host replies asynchronously
+    const second = updates()[1];
+    // ExcelJS (the reader up to 2.0.1, now a dev dependency) must give the same text for this file.
+    const ExcelJS = require('exceljs');
+    const reference = new ExcelJS.Workbook();
+    await reference.xlsx.load(files['/data/book.xlsx']);
+    const esc = v => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    const expected = name => { const lines = []; reference.getWorksheet(name).eachRow({ includeEmpty: true }, row => {
+        const cells = []; for (let c = 1; c <= reference.getWorksheet(name).columnCount; c++) { const v = row.getCell(c).value; cells.push(esc(v == null ? '' : v instanceof Date ? v.toISOString() : String(typeof v === 'object' && 'result' in v ? v.result : v))); }
+        lines.push(cells.join(',')); }); return lines.join('\r\n') + '\r\n'; };
+    assert(xlsx.update.text === expected('Summary') && !!second && second.text === expected('Sales Data'),
+        'Excel sheets match what ExcelJS produced, including after a sheet switch');
 
-    // The reason Excel is left out: its browser build bundles a cryptography polyfill.
+    // ExcelJS was dropped because its browser bundle embeds a cryptography polyfill.
     assert(!/elliptic|secp256k1|createCipheriv|crypto-browserify|sha512/.test(bundle), 'no cryptography library is bundled');
 
     const jsonl = await open('/data/rows.jsonl');

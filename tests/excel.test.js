@@ -1,7 +1,7 @@
 /**
  * Excel (.xlsx) Read-Only Viewing Tests for CSV ClearView
  *
- * Tests the worksheet -> CSV conversion logic used to render .xlsx files
+ * Tests the workbook -> CSV conversion used to render .xlsx files
  * through the existing CSV grid pipeline (src/csvEditor.ts).
  * Run with: node tests/excel.test.js
  */
@@ -37,50 +37,27 @@ function assertEqual(actual, expected, testName) {
 }
 
 // ============================================================
-// Mirrors the conversion helpers in src/csvEditor.ts
+// The real path: read-excel-file reads the bytes, rowsToCsv (src/toCsv.ts) makes the text.
+// ExcelJS is a dev dependency here, used only to write test workbooks.
 // ============================================================
 
-function csvEscapeField(value) {
-    if (/[",\r\n]/.test(value)) {
-        return `"${value.replace(/"/g, '""')}"`;
-    }
-    return value;
+const fs = require('fs');
+const path = require('path');
+const ts = require('typescript');
+const readXlsx = require('read-excel-file/universal-single-thread');
+
+const toCsvModule = { exports: {} };
+new Function('module', 'exports', ts.transpileModule(
+    fs.readFileSync(path.join(__dirname, '..', 'src', 'toCsv.ts'), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(toCsvModule, toCsvModule.exports);
+const { rowsToCsv } = toCsvModule.exports;
+
+/** Sheets of a workbook as the extension reads them: [{ sheet, data }]. */
+async function read(wb) {
+    return readXlsx(new Uint8Array(await wb.xlsx.writeBuffer()), { trim: false });
 }
-
-function excelCellToString(cell) {
-    let value = cell.value;
-    if (value === null || value === undefined) { return ''; }
-
-    if (typeof value === 'object') {
-        if ('result' in value) {
-            value = value.result;
-        } else if ('richText' in value) {
-            value = value.richText.map(run => run.text).join('');
-        } else if ('text' in value) {
-            value = value.text;
-        } else if (value instanceof Date) {
-            return value.toISOString();
-        } else if ('hyperlink' in value) {
-            value = value.text ?? value.hyperlink;
-        }
-    }
-
-    if (value === null || value === undefined) { return ''; }
-    if (value instanceof Date) { return value.toISOString(); }
-    return String(value);
-}
-
-function worksheetToCsv(worksheet) {
-    const lines = [];
-    worksheet.eachRow({ includeEmpty: true }, row => {
-        const fields = [];
-        const colCount = Math.max(worksheet.columnCount, row.cellCount);
-        for (let col = 1; col <= colCount; col++) {
-            fields.push(csvEscapeField(excelCellToString(row.getCell(col))));
-        }
-        lines.push(fields.join(','));
-    });
-    return lines.join('\r\n') + (lines.length ? '\r\n' : '');
+async function sheetCsv(wb, name) {
+    return rowsToCsv((await read(wb)).find(s => s.sheet === name).data);
 }
 
 async function runTests() {
@@ -96,7 +73,7 @@ async function runTests() {
         ws.addRow(['Alice', 30, 'NYC']);
         ws.addRow(['Bob', 25, 'LA']);
 
-        const csv = worksheetToCsv(ws);
+        const csv = await sheetCsv(wb, 'Sheet1');
         assertEqual(
             csv,
             'Name,Age,City\r\nAlice,30,NYC\r\nBob,25,LA\r\n',
@@ -112,7 +89,7 @@ async function runTests() {
         const ws = wb.addWorksheet('Sheet1');
         ws.addRow(['Smith, John', 'He said "hi"', 'Line1\nLine2']);
 
-        const csv = worksheetToCsv(ws);
+        const csv = await sheetCsv(wb, 'Sheet1');
         assertEqual(
             csv,
             '"Smith, John","He said ""hi""","Line1\nLine2"\r\n',
@@ -130,8 +107,8 @@ async function runTests() {
         ws.getCell('B1').value = new Date('2026-01-15T00:00:00.000Z');
         ws.getCell('C1').value = null;
 
-        const csv = worksheetToCsv(ws);
-        assert(csv.startsWith('42,2026-01-15T00:00:00.000Z,'), 'Formula result and ISO date rendered; null cell renders as empty string');
+        const csv = await sheetCsv(wb, 'Sheet1');
+        assertEqual(csv, '42,2026-01-15T00:00:00.000Z\r\n', 'Formula result and ISO date rendered; a trailing empty cell adds no column');
     }
 
     // --------------------------------------------------------
@@ -143,26 +120,23 @@ async function runTests() {
         wb.addWorksheet('Raw Data');
         wb.addWorksheet('2026 Q1');
 
-        const names = wb.worksheets.map(ws => ws.name);
+        wb.worksheets.forEach(ws => ws.addRow(['x']));
+        const names = (await read(wb)).map(s => s.sheet);
         assertEqual(names, ['Summary', 'Raw Data', '2026 Q1'], 'Sheet names extracted in workbook order');
-        assertEqual(!!wb.getWorksheet('Raw Data'), true, 'A known sheet name resolves via getWorksheet');
-        assertEqual(!!wb.getWorksheet('Nonexistent'), false, 'An unknown sheet name does not resolve');
     }
 
     // --------------------------------------------------------
-    console.log('\n5. Round-trip through ExcelJS xlsx buffer (load path used by the extension)');
+    console.log('\n5. Rich text, hyperlinks, merged cells, formula errors and ragged rows');
     // --------------------------------------------------------
     {
         const wb = new ExcelJS.Workbook();
-        const ws = wb.addWorksheet('Data');
-        ws.addRow(['Col A', 'Col B']);
-        ws.addRow([1, 2]);
-        const buffer = await wb.xlsx.writeBuffer();
-
-        const wb2 = new ExcelJS.Workbook();
-        await wb2.xlsx.load(buffer);
-        const csv = worksheetToCsv(wb2.getWorksheet('Data'));
-        assertEqual(csv, 'Col A,Col B\r\n1,2\r\n', 'Workbook survives a full xlsx write/load round trip');
+        const ws = wb.addWorksheet('Sheet1');
+        ws.addRow([{ richText: [{ text: 'bold', font: { bold: true } }, { text: ' tail' }] }, { text: 'site', hyperlink: 'https://example.com' }, '  spaced  ']);
+        ws.addRow([{ formula: '1/0', result: { error: '#DIV/0!' } }, 1, 2, 'extra']);
+        ws.mergeCells('A3:C3'); ws.getCell('A3').value = 'merged';
+        assertEqual(await sheetCsv(wb, 'Sheet1'),
+            'bold tail,site,  spaced  ,\r\n,1,2,extra\r\nmerged,,,\r\n',
+            'Rich text and links give their text, spaces are kept, an error formula is empty, a merged value sits in its first cell');
     }
 
     // --------------------------------------------------------
