@@ -1796,6 +1796,16 @@ async function runTests() {
         assert(extSrc.includes('id="chart-tip"'), 'chart-tip div in HTML template');
     }
 
+    console.log('\n🔒 Restricted workspace configuration');
+    {
+        const manifest = require('../package.json');
+        const trust = manifest.capabilities.untrustedWorkspaces;
+        assert(trust.supported === 'limited', 'extension supports Restricted Mode with safeguards');
+        for (const setting of ['delimiter', 'delimiterIsRegex', 'savedDelimiters', 'commentPrefix', 'firstRowIsHeader', 'safeModeThreshold', 'showSlowLoadPrompt']) {
+            assert(trust.restrictedConfigurations.includes(`csvClearView.${setting}`), `${setting} ignores untrusted workspace values`);
+        }
+    }
+
     console.log('\n' + '='.repeat(50));
     console.log(`Results: ${passed} passed, ${failed} failed`);
     if (failed > 0) {

@@ -70,11 +70,15 @@
     "virtualWorkspaces": true,
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Delimiter settings from an untrusted workspace are ignored, because a regular-expression delimiter can be written to hang the viewer.",
+      "description": "Workspace settings that change parsing or large-file safeguards are ignored in Restricted Mode. User settings still apply.",
       "restrictedConfigurations": [
         "csvClearView.delimiter",
         "csvClearView.delimiterIsRegex",
-        "csvClearView.savedDelimiters"
+        "csvClearView.savedDelimiters",
+        "csvClearView.commentPrefix",
+        "csvClearView.firstRowIsHeader",
+        "csvClearView.safeModeThreshold",
+        "csvClearView.showSlowLoadPrompt"
       ]
     }
   },
