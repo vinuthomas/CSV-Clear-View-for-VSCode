@@ -13,8 +13,15 @@ export async function gunzip(bytes: Uint8Array, maxBytes: number): Promise<Uint8
 	const chunks: Uint8Array[] = [];
 	let total = 0;
 	for (;;) {
-		const { done, value } = await reader.read();
+		let part: { done: boolean; value?: Uint8Array };
+		try {
+			part = await reader.read();
+		} catch {
+			throw new Error('the file is not a valid gzip archive or is truncated');
+		}
+		const { done, value } = part;
 		if (done) { break; }
+		if (!value) { continue; }
 		total += value.length;
 		if (total > maxBytes) {
 			await reader.cancel().catch(() => { /* already closed */ });

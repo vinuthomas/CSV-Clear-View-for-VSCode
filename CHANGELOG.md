@@ -16,6 +16,11 @@ All notable changes to the "CSV ClearView" extension will be documented in this 
 ### Changed
 
 - **Export dialog:** The save dialog now opens in the folder of the file being exported.
+- **SQL precision:** Query results retain the numbers returned by the SQL engine. Some arithmetic may display floating-point noise, but meaningful digits are no longer rounded away.
+
+### Fixed
+
+- Invalid or truncated gzip files now show a useful error message.
 
 ## [2.0.1] - 2026-12-02
 
