@@ -1,6 +1,6 @@
 {
   "name": "csv-clearview",
-  "displayName": "CSV ClearView: CSV Viewer & Editor with SQL",
+  "displayName": "CSV ClearView: CSV Viewer & Editor with SQL, Excel & Parquet",
   "publisher": "vinuthomas",
   "description": "Fast CSV viewer and editor for large files: colored columns, real SQL queries, column profiling and a duplicate finder. Opens CSV, TSV, PSV, Excel XLSX, Parquet and JSONL, and pages through multi-GB files.",
   "version": "2.0.1",
@@ -24,7 +24,8 @@
   },
   "categories": [
     "Visualization",
-    "Data Science"
+    "Data Science",
+    "Programming Languages"
   ],
   "keywords": [
     "csv",
@@ -42,19 +43,19 @@
     "parquet",
     "parquet viewer",
     "jsonl viewer",
-    "json lines",
-    "comma separated values",
+    "csv to json",
+    "duplicate rows",
     "tabular data",
-    "dataframe",
+    "remove duplicates",
     "data viewer",
     "table viewer",
     "sql",
     "csv sql",
     "spreadsheet",
-    "data analysis",
+    "tsv viewer",
     "data profiling",
     "duplicates",
-    "large files",
+    "csv to markdown",
     "log viewer",
     "log parsing"
   ],
@@ -66,7 +67,16 @@
   "main": "./dist/extension.js",
   "browser": "./dist/web/extension.js",
   "capabilities": {
-    "virtualWorkspaces": true
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Delimiter settings from an untrusted workspace are ignored, because a regular-expression delimiter can be written to hang the viewer.",
+      "restrictedConfigurations": [
+        "csvClearView.delimiter",
+        "csvClearView.delimiterIsRegex",
+        "csvClearView.savedDelimiters"
+      ]
+    }
   },
   "contributes": {
     "languages": [
