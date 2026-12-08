@@ -21,12 +21,8 @@ Marketplace listing (nothing here is code; change one thing at a time and re-che
 
 | Item | Notes |
 | --- | --- |
-| Ratings | One rating is the weakest signal on the listing. Check whether the review prompt (`src/reviewPrompt.ts`) fires too rarely. |
-| Display name | It does not mention Excel or Parquet, where the extension ranks 36th and 42nd. Candidate: "CSV ClearView: CSV, Excel & Parquet Viewer with SQL". Do not keyword-stuff. |
-| Keywords (30-tag cap) | Drop `comma separated values`, `dataframe`, `json lines`, `large files`, `data analysis`. Add `duplicate rows`, `remove duplicates`, `csv to json`, `csv to markdown`, `tsv viewer`. |
-| Restricted Mode | Declare `capabilities.untrustedWorkspaces` so the viewer works in untrusted folders, after checking nothing reads workspace settings unsafely. |
-| README comparison table | vs Rainbow CSV, Edit CSV, Data Wrangler; catches "rainbow csv alternative" searches. |
-| Category | Add "Programming Languages" (three languages are contributed). |
+| Ratings | One rating is the weakest signal on the listing. The review prompt (`src/reviewPrompt.ts`) fires after 10 opens over 3 days, then every 25 opens after "Later"; that looked reasonable, so it was left alone. |
+| Re-check search rank | After the listing changes ship (display name, keywords, category), re-run the Marketplace rank check for "csv viewer", "csv editor", "excel viewer" and "parquet viewer". If "csv viewer" or "csv editor" drops, revert the display name first. |
 
 Follow-ups to the features built from that analysis:
 

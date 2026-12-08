@@ -1,9 +1,9 @@
 {
   "name": "csv-clearview",
-  "displayName": "CSV ClearView: CSV Viewer & Editor with SQL",
+  "displayName": "CSV ClearView: CSV Viewer & Editor with SQL, Excel & Parquet",
   "publisher": "vinuthomas",
   "description": "Fast CSV viewer and editor for large files: colored columns, real SQL queries, column profiling and a duplicate finder. Opens CSV, TSV, PSV, Excel XLSX, Parquet and JSONL, and pages through multi-GB files.",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "license": "MIT",
   "icon": "media/icon.png",
   "galleryBanner": {
@@ -24,7 +24,8 @@
   },
   "categories": [
     "Visualization",
-    "Data Science"
+    "Data Science",
+    "Programming Languages"
   ],
   "keywords": [
     "csv",
@@ -42,19 +43,19 @@
     "parquet",
     "parquet viewer",
     "jsonl viewer",
-    "json lines",
-    "comma separated values",
+    "csv to json",
+    "duplicate rows",
     "tabular data",
-    "dataframe",
+    "remove duplicates",
     "data viewer",
     "table viewer",
     "sql",
     "csv sql",
     "spreadsheet",
-    "data analysis",
+    "tsv viewer",
     "data profiling",
     "duplicates",
-    "large files",
+    "csv to markdown",
     "log viewer",
     "log parsing"
   ],
@@ -66,7 +67,20 @@
   "main": "./dist/extension.js",
   "browser": "./dist/web/extension.js",
   "capabilities": {
-    "virtualWorkspaces": true
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Workspace settings that change parsing or large-file safeguards are ignored in Restricted Mode. User settings still apply.",
+      "restrictedConfigurations": [
+        "csvClearView.delimiter",
+        "csvClearView.delimiterIsRegex",
+        "csvClearView.savedDelimiters",
+        "csvClearView.commentPrefix",
+        "csvClearView.firstRowIsHeader",
+        "csvClearView.safeModeThreshold",
+        "csvClearView.showSlowLoadPrompt"
+      ]
+    }
   },
   "contributes": {
     "languages": [

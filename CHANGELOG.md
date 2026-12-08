@@ -2,6 +2,16 @@
 
 All notable changes to the "CSV ClearView" extension will be documented in this file.
 
+## [2.2.0] - 2026-12-08
+
+### Added
+
+- **Restricted Mode:** The extension works in untrusted workspaces. Workspace settings that affect parsing or large-file safeguards are ignored there; your user settings still apply.
+
+### Changed
+
+- **Marketplace listing:** Display name now mentions Excel and Parquet, five search keywords were updated and the "Programming Languages" category was added.
+
 ## [2.1.0] - 2026-12-08
 
 ### Added
