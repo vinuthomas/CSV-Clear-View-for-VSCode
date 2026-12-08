@@ -125,6 +125,7 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 - **Find & Replace:** Search and replace across the rows in the current view (filters applied)
 - **Comment Lines:** Lines starting with `#` (outside quoted fields) are kept out of the grid, SQL, stats and exports, and written back where they were when you save. Change the prefix, or turn this off, with `csvClearView.commentPrefix`
 - **Read-only views:** Editing is off for Excel, JSONL, Parquet and gzipped files, regex delimiters, Show Head / Show Tail, Paged View, and SQL query results (click **Reset** to edit again)
+- **Restricted Mode:** The viewer works in untrusted workspaces. Workspace settings that control parsing and large-file safeguards are ignored until you trust the workspace; your user settings still apply
 - **CSV Linting:** Automatic detection of rows with inconsistent column counts and unclosed quotes, marked in the scrollbar
 - **Raw File View:** Click **Raw** to flip between the table and the underlying file text — perfect for eyeballing a row with a stray delimiter, then flip back
 - **Open in Text Editor:** Parse errors include a one-click button that reopens the file in VS Code's text editor so you can fix the offending line directly
@@ -325,12 +326,9 @@ SELECT * FROM ? WHERE [Status] = 'Active' AND [Revenue] > 10000
 
 See the [CHANGELOG](CHANGELOG.md) for detailed release notes.
 
-### Latest Release (v2.0.0)
-- **Parquet files:** Open `.parquet` files read-only in the grid, with SQL, filters and profiling. Large files offer Paged View and Show Head / Show Tail
-- **JSONL / NDJSON files:** Right-click → **Open with CSV ClearView** to see JSON Lines as a table; nested values show as JSON
-- **Comment lines:** `#` lines no longer show up as broken rows. They are hidden from the grid and kept when you save (`csvClearView.commentPrefix`)
-- **Resize columns:** Drag a column header's edge to resize it; double-click it to fit the content
-- **Fixed:** A delimiter setting such as `;` no longer splits Excel sheets wrongly
+### Latest Release (v2.2.0)
+- **Restricted Mode:** Open files in untrusted workspaces while workspace parsing and large-file settings remain restricted
+- **Marketplace listing:** Updated display name, search keywords and category to reflect the formats and features available
 
 ## Support the Project
 
