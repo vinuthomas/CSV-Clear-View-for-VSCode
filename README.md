@@ -30,21 +30,6 @@ Built for data engineers, analysts, and developers who would rather not open Exc
 - **♻️ Non-destructive by default** — Filters, queries, sorting, and duplicate views change what you see, never what's on disk.
 - **🔒 100% local, no telemetry** — Parsing, SQL and profiling all run inside VS Code. Your data is never uploaded anywhere, and the extension collects no usage data.
 
-## How it compares
-
-Rainbow CSV, Edit CSV and Data Wrangler are good tools, and each does things CSV ClearView does not (Rainbow CSV works inside the normal text editor, for example). This table covers what people most often ask about, taken from each extension's own Marketplace page in December 2026.
-
-| | CSV ClearView | Rainbow CSV | Edit CSV | Data Wrangler |
-| --- | --- | --- | --- | --- |
-| View | Table grid | Colored text in the editor | Table grid | Table grid |
-| Edit cells in a grid | Yes | No (text editing) | Yes | No (changes are exported) |
-| Queries | SQL | RBQL (SQL-like) | None listed | Generates pandas code |
-| Excel, Parquet, JSONL | Yes, read-only | Not listed | Not listed | Yes |
-| Column statistics | Yes | Not listed | Not listed | Yes |
-| Duplicate-row finder | Yes | Not listed | Not listed | Not listed |
-| Large files | Paged View for multi-GB files | Features turn off above 50 MB | "Does not scale very well with large csv files" | No limit stated |
-| Needs Python | No | No | No | Yes |
-
 ## Quick Start
 
 1. **Install** CSV ClearView from the Extensions view (search for `CSV ClearView`).
