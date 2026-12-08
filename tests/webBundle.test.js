@@ -33,6 +33,7 @@ const files = {
     '/data/valid.csv': csvBytes,
     '/data/valid.csv.gz': zlib.gzipSync(csvBytes),
     '/data/tabs.tsv.gz': zlib.gzipSync(Buffer.from('a\tb\n1\t2\n')),
+    '/data/bad.csv.gz': Buffer.from('invalid gzip'),
     '/data/bomb.csv.gz': zlib.gzipSync(Buffer.alloc(600 * 1024 * 1024)), // 600 MB of zeros, ~600 KB compressed
     '/data/book.xlsx': fs.readFileSync(path.join(root, 'samples', 'sample_multi_sheet.xlsx')),
     '/data/rows.jsonl': fs.readFileSync(path.join(root, 'samples', 'sample.jsonl')),
@@ -147,6 +148,10 @@ async function open(filePath) {
     assert(bomb.update === null && errors.some(e => /expands to more than 500 MB/.test(e)), 'a gzip that expands past 500 MB is refused');
     errors.length = 0;
 
+    const bad = await open('/data/bad.csv.gz');
+    assert(bad.update === null && errors.some(e => /not a valid gzip archive or is truncated/.test(e)), 'invalid gzip reports a useful error');
+    errors.length = 0;
+
     const xlsx = await open('/data/book.xlsx');
     assert(!!xlsx.update && same(xlsx.update.sheets, ['Summary', 'Sales Data', '2026 Q1']) && xlsx.update.activeSheet === 'Summary',
         'Excel workbook opens with its sheet list');
@@ -178,6 +183,9 @@ async function open(filePath) {
     await csv.handler({ type: 'runQuery', query: 'SELECT COUNT(*) AS n FROM ? WHERE [a] > 1', data: [{ a: 1 }, { a: 2 }, { a: 3 }] });
     const result = csv.messages.find(m => m.type === 'queryResult');
     assert(!!result && result.result[0].n === 2, 'SQL runs with the bundled alasql');
+    await csv.handler({ type: 'runQuery', query: 'SELECT value FROM ?', data: [{ value: 1.2345678901234567 }] });
+    const precise = csv.messages.filter(m => m.type === 'queryResult').at(-1);
+    assert(precise.result[0].value === 1.2345678901234567, 'SQL preserves significant digits in selected values');
 
     assert(errors.length === 0, `no error messages were shown${errors.length ? ': ' + errors.join(' | ') : ''}`);
 

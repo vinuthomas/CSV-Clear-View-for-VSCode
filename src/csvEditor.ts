@@ -4,7 +4,6 @@ import * as os from 'os';
 import { maybePromptForReview } from './reviewPrompt';
 import { computeSqlPayloadLimit, estimateJsonBytes, formatMB } from './sqlLimits';
 import { validateSqlQuery } from './sqlValidate';
-import { cleanFloatNoise } from './sqlResult';
 import { diffText, applyChange } from './textDiff';
 import { csvEscapeField, jsonlToCsv, rowsToCsv } from './toCsv';
 import readXlsx from 'read-excel-file/universal-single-thread';
@@ -650,7 +649,6 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 							});
 							return;
 						}
-						cleanFloatNoise(result);
 					}
 					webviewPanel.webview.postMessage({ type: 'queryResult', result });
 				} catch (err: any) {
