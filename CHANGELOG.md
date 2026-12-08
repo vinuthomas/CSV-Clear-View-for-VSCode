@@ -2,6 +2,20 @@
 
 All notable changes to the "CSV ClearView" extension will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Hide columns:** Right-click a column header and choose **Hide column**; **Show N hidden columns** brings them back. The row badge shows how many are hidden. Hiding changes only the grid: SQL, profiling and exports still see every column. Hidden columns come back when the columns change (a SQL result, a structural edit or a reload). Not available in Paged View.
+- **Quick chart:** The new **Chart** button draws a bar or line chart of the current view, so filters, sorting and SQL results apply. Bars group by the X column and sum the Y column (or count rows), keeping the view's order, for the first 30 groups. Lines plot one point per row, thinned evenly past 500 points. Hover a bar or point for its value.
+- **Expand JSON column:** Right-click a column that holds JSON objects and choose **Expand JSON column** to add one `name.key` column per top-level key, right after it. Nested values stay JSON and can be expanded again; up to 50 keys. On CSV files it is a normal edit you can undo and save. On JSONL and Parquet it changes the view only, so SQL and filters can use the new columns without touching the file.
+- **Gzipped CSV and TSV:** `.csv.gz` and `.tsv.gz` files open directly, read-only, with SQL, filters, profiling and export. A file that expands past 500MB is refused with a message.
+- **VS Code for the Web (preview):** The extension now ships a web build for vscode.dev and github.dev, and works on virtual file systems on the desktop. CSV, TSV, gzip, JSONL and Parquet open there. Excel files and Paged View for CSV are desktop-only.
+
+### Changed
+
+- **Export dialog:** The save dialog now opens in the folder of the file being exported.
+
 ## [2.0.1] - 2026-12-02
 
 ### Fixed

@@ -1554,7 +1554,8 @@ body.vscode-light .type-string   { color: #546e7a; background: rgba(84,110,122,0
     color: var(--vscode-editor-foreground);
 }
 
-#export-modal-close {
+#export-modal-close,
+#chart-modal-close {
     background: transparent;
     border: none;
     color: var(--vscode-editor-foreground);
@@ -1563,7 +1564,8 @@ body.vscode-light .type-string   { color: #546e7a; background: rgba(84,110,122,0
     opacity: 0.7;
 }
 
-#export-modal-close:hover {
+#export-modal-close:hover,
+#chart-modal-close:hover {
     opacity: 1;
 }
 
@@ -1797,3 +1799,75 @@ th.dupe-linenum-header {
 }
 
 /* Active duplicates button — handled by .toolbar-btn active rules above */
+
+/* Hidden columns: cells stay in the DOM so column indices and colours do not shift. */
+.col-hidden {
+    display: none !important;
+}
+
+/* Quick chart */
+.chart-modal-inner {
+    width: min(680px, 90vw);
+}
+
+.chart-controls {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: var(--vscode-font-size);
+    color: var(--vscode-editor-foreground);
+}
+
+.chart-controls select {
+    max-width: 200px;
+    background: var(--vscode-dropdown-background);
+    color: var(--vscode-dropdown-foreground);
+    border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border));
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+}
+
+.chart-area {
+    min-height: 120px;
+}
+
+.quick-chart {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.chart-bar {
+    fill: var(--vscode-charts-blue, var(--vscode-progressBar-background, #0078d4));
+    opacity: 0.85;
+}
+
+.chart-bar:hover {
+    opacity: 1;
+}
+
+.chart-line {
+    fill: none;
+    stroke: var(--vscode-charts-blue, var(--vscode-progressBar-background, #0078d4));
+    stroke-width: 1.5;
+}
+
+.chart-hit {
+    fill: transparent;
+}
+
+.chart-hit:hover {
+    fill: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.15));
+}
+
+.chart-axis {
+    stroke: var(--vscode-editor-foreground);
+    opacity: 0.4;
+}
+
+.chart-label {
+    fill: var(--vscode-editor-foreground);
+    font-size: 10px;
+    opacity: 0.8;
+}

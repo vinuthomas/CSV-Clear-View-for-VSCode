@@ -700,7 +700,8 @@ async function runTests() {
         assert(src.includes("'media'"), 'localResourceRoots restricted to media folder');
 
         // Crypto nonce
-        assert(src.includes("crypto.randomBytes"), 'Nonce uses crypto.randomBytes');
+        // Web Crypto, so the same code runs in the desktop and web extension hosts.
+        assert(src.includes("crypto.getRandomValues"), 'Nonce uses crypto.getRandomValues');
         assert(!src.includes('Math.random'), 'Math.random no longer used for nonce');
 
         // Diagnostics collection removed

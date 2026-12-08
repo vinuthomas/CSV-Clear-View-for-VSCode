@@ -153,8 +153,8 @@ async function runTests() {
         assert(patterns.includes('*.parquet'), 'customEditors selector includes *.parquet');
         const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'csvEditor.ts'), 'utf8');
         assert(src.includes('readOnly: isTableFormat'), 'Parquet is sent to the webview as read-only');
-        assert(/if \(isTableFormat\) \{\s*console\.warn\('CSV ClearView: edit ignored/.test(src), 'Host ignores edits to Parquet files');
-        assert(src.includes("if (isConverted || viewMode === 'chunked') { return; }") && /const isConverted = isExcel \|\| isJsonl;/.test(src), 'Slow-load prompt can switch Parquet to Paged View');
+        assert(/if \(isTableFormat \|\| isGzip\) \{\s*console\.warn\('CSV ClearView: edit ignored/.test(src), 'Host ignores edits to Parquet files');
+        assert(src.includes("if (!canPage || viewMode === 'chunked') { return; }") && /const canPage = !isConverted && !isGzip && \(isParquet \|\| localFs\);/.test(src), 'Slow-load prompt can switch Parquet to Paged View');
         assert(/isParquet\s*\?\s*await parquetCsv\(indexStart, rowCount\)/.test(src), 'Page requests are served from the Parquet file');
         assert(/\.\.\.\(isParquet \? \[\] : \[\{\s*id: 'text'/.test(src), 'No Plain Text option for Parquet');
     }

@@ -51,6 +51,8 @@ let columnTypes = [];           // 'integer' | 'float' | 'date' | 'boolean' | 's
 let sortState = { col: -1, dir: 'none' }; // col: index, dir: 'asc'|'desc'|'none'
 let frozenCols = new Set();     // set of frozen column indices
 let activePopoverCol = -1;      // which column's stats popover is open (-1 = none)
+let hiddenCols = new Set();     // column indices hidden from the grid (view only; data, SQL and exports keep them)
+let hiddenColsKey = '';         // header row the indices belong to; a different header clears them
 
 // --- Column Filter State ---
 let columnFilters = {};         // colIndex -> filter string (case-insensitive contains)
@@ -171,6 +173,13 @@ const rowCountBadge = document.getElementById('row-count-badge');
 const rawViewBtn = document.getElementById('raw-view-btn');
 const sheetTabsRow = document.getElementById('sheet-tabs-row');
 const headersBtn = document.getElementById('headers-btn');
+const chartBtn = document.getElementById('chart-btn');
+const chartModal = document.getElementById('chart-modal');
+const chartTypeSelect = document.getElementById('chart-type');
+const chartXSelect = document.getElementById('chart-x');
+const chartYSelect = document.getElementById('chart-y');
+const chartArea = document.getElementById('chart-area');
+const chartNote = document.getElementById('chart-note');
 
 // --- Constants ---
 const sqlKeywords = ['SELECT', 'FROM', 'WHERE', 'ORDER BY', 'GROUP BY', 'LIMIT', 'JOIN', 'ON', 'AS', 'DISTINCT', 'COUNT', 'SUM', 'AVG', 'MAX', 'MIN', 'LIKE', 'IN', 'AND', 'OR', 'NOT', 'NULL', 'IS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END'];
@@ -496,6 +505,7 @@ function updateRowCountBadge() {
     } else {
         text = `${shownDataRows.toLocaleString()} rows × ${cols} cols`;
     }
+    if (hiddenCols.size) { text += ` · ${hiddenCols.size} column${hiddenCols.size === 1 ? '' : 's'} hidden`; }
     const comments = commentLineCount();
     if (comments) { text += ` · ${comments.toLocaleString()} comment line${comments === 1 ? '' : 's'}`; }
     rowCountBadge.title = comments
@@ -1494,13 +1504,27 @@ function showColumnContextMenu(colIndex, e) {
         action: () => {
             frozenCols.clear();
             if (!isPaneFrozenHere) {
-                for (let i = 0; i <= colIndex; i++) { frozenCols.add(i); }
+                // A frozen pane shows every column in it, so hidden ones come back.
+                for (let i = 0; i <= colIndex; i++) { frozenCols.add(i); hiddenCols.delete(i); }
             }
             renderTable(currentDisplayData, []);
         }
     }];
     if (frozenCols.size > 0) {
         items.push({ label: 'Unfreeze all', danger: true, action: () => { frozenCols.clear(); renderTable(currentDisplayData, []); } });
+    }
+    const isLineNumberCol = dupesOnlyMode && colIndex === 0;
+    if (!frozenCols.has(colIndex) && !isLineNumberCol && columnWidths.length - hiddenCols.size > 1) {
+        items.push({ label: 'Hide column', action: () => { hiddenCols.add(colIndex); renderTable(currentDisplayData, []); } });
+    }
+    if (hiddenCols.size > 0) {
+        items.push({ label: `Show ${hiddenCols.size} hidden column${hiddenCols.size === 1 ? '' : 's'}`, action: () => { hiddenCols.clear(); renderTable(currentDisplayData, []); } });
+    }
+    if (canExpandJson(colIndex)) {
+        items.push({ label: 'Expand JSON column', action: () => {
+            const result = expandJsonColumn(colIndex);
+            if (typeof result === 'string') { notify(result); }
+        } });
     }
     if (canEditStructure()) {
         const colCount = originalRawData[0].length;
@@ -1697,6 +1721,56 @@ function splitColumn(col, delim) {
     });
     commitStructuralEdit();
     return width;
+}
+
+/** True when a column can be expanded: the view is the file's own rows and some cell looks like a JSON object. */
+function canExpandJson(col) {
+    if (isChunkedMode || isShowingQueryResult() || dupesOnlyMode) { return false; }
+    const end = Math.min(originalRawData.length, 201);
+    for (let i = 1; i < end; i++) {
+        const v = originalRawData[i][col];
+        if (v && v.trimStart().startsWith('{')) { return true; }
+    }
+    return false;
+}
+
+/**
+ * Unnest one level of a column of JSON objects: one "name.key" column per key, in
+ * first-seen order, inserted after it. The original column stays, so cells that are
+ * not objects lose nothing; nested values stay JSON and can be expanded again.
+ * Read-only sources (JSONL, Parquet) change in the view only and are never saved.
+ * Returns the number of columns added, or an error string.
+ */
+function expandJsonColumn(col) {
+    const objects = new Array(originalRawData.length);
+    const keys = [];
+    const seen = new Set();
+    for (let i = 1; i < originalRawData.length; i++) {
+        const v = originalRawData[i][col];
+        if (!v || !v.trimStart().startsWith('{')) { continue; }
+        let o;
+        try { o = JSON.parse(v); } catch { continue; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) { continue; }
+        objects[i] = o;
+        for (const k of Object.keys(o)) {
+            if (!seen.has(k)) { seen.add(k); keys.push(k); }
+        }
+    }
+    if (keys.length === 0) { return 'No cell in this column holds a JSON object.'; }
+    if (keys.length > MAX_SPLIT_COLUMNS) { return `That would create ${keys.length} columns (limit ${MAX_SPLIT_COLUMNS}).`; }
+    padRows(col + 1);
+    const name = originalRawData[0][col] || `Column ${col + 1}`;
+    originalRawData.forEach((row, i) => {
+        const o = objects[i];
+        row.splice(col + 1, 0, ...keys.map(k => {
+            if (i === 0) { return `${name}.${k}`; }
+            // Own keys only: a key such as "constructor" must not read an inherited value.
+            const value = o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
+            return value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+        }));
+    });
+    if (canEditStructure()) { commitStructuralEdit(); } else { showData(originalRawData, []); }
+    return keys.length;
 }
 
 function showCleanColumnMenu(col, e) {
@@ -1914,6 +1988,8 @@ function updateVirtualTable() {
     const tbodyOffset = rowToScrollTop(renderStart - 1, dataRowCount);
     tbody.style.transform = `translateY(${tbodyOffset}px)`;
 
+    applyHiddenColumns();
+
     // Update frozen columns
     updateFrozenBody(renderStart, renderEnd, tbodyOffset);
 }
@@ -2088,7 +2164,7 @@ let rawViewSavedBanner = null;
 // Controls that operate on the table and are meaningless in the raw view.
 function rawViewDisabledControls() {
     return [queryInput, runButton, resetButton, historyBtn, exportBtn,
-            gotoRowBtn, filterBtn, profileBtn, dupesBtn, headersBtn].filter(Boolean);
+            gotoRowBtn, filterBtn, profileBtn, dupesBtn, headersBtn, chartBtn].filter(Boolean);
 }
 
 function makeOpenAsTextButton() {
@@ -2737,7 +2813,7 @@ if (tableContainer) {
     /** Next (or previous) editable cell, wrapping across rows; skips the frozen spacer and line-number pins. */
     function adjacentEditableCell(cell, backward) {
         const cells = [...table.querySelectorAll('tbody td')]
-            .filter(td => !td.hasAttribute('aria-hidden') && !td.classList.contains('dupe-linenum-cell'));
+            .filter(td => !td.hasAttribute('aria-hidden') && !td.classList.contains('dupe-linenum-cell') && !td.classList.contains('col-hidden'));
         const i = cells.indexOf(cell);
         return i === -1 ? null : cells[backward ? i - 1 : i + 1] || null;
     }
@@ -3300,6 +3376,7 @@ function buildFilterRow() {
     });
 
     thead.appendChild(tr);
+    applyHiddenColumns();
 }
 
 function applyFilters() {
@@ -3591,6 +3668,11 @@ async function updateContent(text, config) {
         data.unshift(syntheticHeader(data));
     }
 
+    await showData(data, errors);
+}
+
+/** Make `data` (row 0 = header) the file's rows and render it, resetting sort, filters and duplicate state. */
+async function showData(data, errors) {
     originalRawData = data;
     currentDisplayData = data;
     originalDataObjects = [];
@@ -3842,6 +3924,149 @@ ${bodyHtml}
 </body>
 </html>
 `;
+}
+
+// =============================================================================
+// QUICK CHART — bar or line chart of the current view
+// =============================================================================
+
+const CHART_MAX_BARS = 30;
+const CHART_MAX_POINTS = 500;
+
+/**
+ * Points for a chart of `data` (row 0 = header). yCol -1 counts rows instead of reading a column.
+ * Bar: one bar per distinct X value in first-seen order (so a SQL ORDER BY is kept), Y summed.
+ * Line: one point per row in view order, thinned evenly past CHART_MAX_POINTS.
+ * Rows whose Y is not a number are skipped and counted.
+ */
+function chartSeries(data, xCol, yCol, type) {
+    const groups = new Map();
+    const rows = [];
+    let skipped = 0;
+    for (let i = 1; i < data.length; i++) {
+        const row = data[i];
+        const label = row[xCol] == null ? '' : String(row[xCol]);
+        let value = 1;
+        if (yCol >= 0) {
+            const raw = row[yCol] == null ? '' : String(row[yCol]).trim();
+            value = raw === '' ? NaN : Number(raw);
+            if (!Number.isFinite(value)) { skipped++; continue; }
+        }
+        if (type === 'bar') { groups.set(label, (groups.get(label) || 0) + value); }
+        else { rows.push({ label, value }); }
+    }
+    if (type === 'bar') {
+        const all = [...groups].map(([label, value]) => ({ label, value }));
+        return { points: all.slice(0, CHART_MAX_BARS), total: all.length, skipped };
+    }
+    const step = Math.max(1, Math.ceil(rows.length / CHART_MAX_POINTS));
+    return { points: rows.filter((_, i) => i % step === 0), total: rows.length, skipped };
+}
+
+/** SVG markup for chartSeries points. Hover text rides on rect[data-tip], like the histograms. */
+function chartSvg(points, type) {
+    const W = 640, H = 300, L = 64, R = 12, T = 12, B = 70;
+    const plotW = W - L - R;
+    const plotH = H - T - B;
+    let min = 0;
+    let max = 0;
+    points.forEach(p => { if (p.value < min) { min = p.value; } if (p.value > max) { max = p.value; } });
+    const span = (max - min) || 1;
+    const yOf = v => T + plotH * (1 - (v - min) / span);
+    const slot = plotW / Math.max(1, points.length);
+    const n = v => v.toFixed(1);
+    const tip = p => escapeHtml(`${p.label}: ${fmtNum(p.value)}`);
+    let marks = '';
+    if (type === 'bar') {
+        points.forEach((p, i) => {
+            const y0 = yOf(0);
+            const y1 = yOf(p.value);
+            marks += `<rect class="chart-bar" x="${n(L + i * slot + slot * 0.1)}" y="${n(Math.min(y0, y1))}" width="${n(slot * 0.8)}" height="${n(Math.max(1, Math.abs(y1 - y0)))}" data-tip="${tip(p)}"></rect>`;
+        });
+    } else {
+        const xy = points.map((p, i) => `${n(L + i * slot + slot / 2)},${n(yOf(p.value))}`).join(' ');
+        marks += `<polyline class="chart-line" points="${xy}"></polyline>`;
+        // Full-height invisible strips give each point a hover target.
+        points.forEach((p, i) => {
+            marks += `<rect class="chart-hit" x="${n(L + i * slot)}" y="${T}" width="${n(slot)}" height="${plotH}" data-tip="${tip(p)}"></rect>`;
+        });
+    }
+    // Axes: a zero line, min/max on Y, and up to 12 evenly spaced X labels.
+    let axes = `<line class="chart-axis" x1="${L}" y1="${n(yOf(0))}" x2="${W - R}" y2="${n(yOf(0))}"></line>`;
+    [...new Set([min, 0, max])].forEach(v => {
+        axes += `<text class="chart-label" x="${L - 6}" y="${n(yOf(v) + 3)}" text-anchor="end">${escapeHtml(fmtNum(v))}</text>`;
+    });
+    const labelStep = Math.max(1, Math.ceil(points.length / 12));
+    points.forEach((p, i) => {
+        if (i % labelStep !== 0) { return; }
+        const x = n(L + i * slot + slot / 2);
+        const y = T + plotH + 12;
+        const text = p.label.length > 12 ? p.label.slice(0, 11) + '…' : p.label;
+        axes += `<text class="chart-label" x="${x}" y="${y}" text-anchor="end" transform="rotate(-40 ${x} ${y})">${escapeHtml(text)}</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" class="quick-chart" role="img" aria-label="Chart of the current view" xmlns="http://www.w3.org/2000/svg">${axes}${marks}</svg>`;
+}
+
+function drawChart() {
+    if (!chartArea || !chartNote) { return; }
+    const header = currentDisplayData[0] || [];
+    const type = chartTypeSelect.value === 'line' ? 'line' : 'bar';
+    const xCol = Number(chartXSelect.value);
+    const yCol = Number(chartYSelect.value);
+    const { points, total, skipped } = chartSeries(currentDisplayData, xCol, yCol, type);
+    chartArea.innerHTML = points.length ? chartSvg(points, type) : '';
+    const notes = [];
+    if (points.length === 0) {
+        notes.push('No numbers to chart in that Y column.');
+    } else if (type === 'bar') {
+        notes.push(yCol >= 0 ? `Sum of ${header[yCol]} by ${header[xCol]}.` : `Rows per ${header[xCol]}.`);
+        if (total > points.length) { notes.push(`Showing the first ${points.length} of ${total.toLocaleString()} groups; sort the view, or use SQL with ORDER BY and LIMIT, to choose which.`); }
+    } else if (total > points.length) {
+        notes.push(`Showing ${points.length} of ${total.toLocaleString()} rows, evenly spaced.`);
+    }
+    if (skipped && points.length) { notes.push(`${skipped.toLocaleString()} row(s) without a number in Y were skipped.`); }
+    chartNote.textContent = notes.join(' ');
+}
+
+function openChartModal() {
+    if (!chartModal || currentDisplayData.length < 2) { return; }
+    const header = currentDisplayData[0];
+    // A column counts as numeric when its first 50 non-empty cells are all numbers.
+    const isNumeric = col => {
+        let seen = 0;
+        for (let i = 1; i < currentDisplayData.length && seen < 50; i++) {
+            const raw = currentDisplayData[i][col] == null ? '' : String(currentDisplayData[i][col]).trim();
+            if (raw === '') { continue; }
+            if (!Number.isFinite(Number(raw))) { return false; }
+            seen++;
+        }
+        return seen > 0;
+    };
+    const options = header.map((name, i) => `<option value="${i}">${escapeHtml(name || `Column ${i + 1}`)}</option>`).join('');
+    chartXSelect.innerHTML = options;
+    chartYSelect.innerHTML = '<option value="-1">Count of rows</option>' + options;
+    // Default: first text column across, first numeric column up (or a row count when there is none).
+    const numeric = header.map((_, i) => i).filter(isNumeric);
+    const xCol = Math.max(0, header.findIndex((_, i) => !numeric.includes(i)));
+    const yCol = numeric.find(i => i !== xCol);
+    chartXSelect.value = String(xCol);
+    chartYSelect.value = String(yCol === undefined ? -1 : yCol);
+    chartModal.classList.remove('hidden');
+    drawChart();
+}
+
+function closeChartModal() {
+    if (chartModal) { chartModal.classList.add('hidden'); }
+}
+
+if (chartBtn && chartModal) {
+    chartBtn.addEventListener('click', () => {
+        if (chartModal.classList.contains('hidden')) { openChartModal(); } else { closeChartModal(); }
+    });
+    [chartTypeSelect, chartXSelect, chartYSelect].forEach(el => el.addEventListener('change', drawChart));
+    document.getElementById('chart-modal-close').addEventListener('click', closeChartModal);
+    chartModal.addEventListener('click', (e) => { if (e.target === chartModal) { closeChartModal(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeChartModal(); } });
 }
 
 function openExportModal() {
@@ -4150,7 +4375,7 @@ function setColumnWidth(colIndex, px) {
     // Frozen columns sit in the overlay; when any exist the main colgroups start with one spacer <col>.
     let colPos = frozenCols.size ? 1 : 0;
     for (let i = 0; i < colIndex; i++) { if (!frozenCols.has(i)) { colPos++; } }
-    const total = columnWidths.reduce((a, b) => a + b, 0);
+    const total = shownTableWidth();
     [headerTable, table].forEach(t => {
         if (!t) { return; }
         const col = t.querySelectorAll('colgroup > col')[colPos];
@@ -4175,6 +4400,31 @@ function startColumnResize(e, colIndex) {
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
+}
+
+/** Width of the main tables: every column except the hidden ones. */
+function shownTableWidth() {
+    return columnWidths.reduce((sum, w, i) => sum + (hiddenCols.has(i) ? 0 : w), 0);
+}
+
+/**
+ * Mark the cells of hidden columns in the header, filter row and rendered body rows.
+ * The cells stay in the DOM, so column indices, colours and editing are unaffected.
+ */
+function applyHiddenColumns() {
+    const tables = [headerTable, table].filter(Boolean);
+    tables.forEach(t => t.querySelectorAll('.col-hidden').forEach(el => el.classList.remove('col-hidden')));
+    if (hiddenCols.size === 0) { return; }
+    // Frozen columns sit in the overlay; when any exist each main row starts with one spacer cell.
+    let pos = frozenCols.size ? 1 : 0;
+    const selectors = [];
+    for (let c = 0; c < columnWidths.length; c++) {
+        if (frozenCols.has(c)) { continue; }
+        pos++;
+        if (hiddenCols.has(c)) { selectors.push(`tr > :nth-child(${pos})`, `col:nth-child(${pos})`); }
+    }
+    if (selectors.length === 0) { return; }
+    tables.forEach(t => t.querySelectorAll(selectors.join(',')).forEach(el => el.classList.add('col-hidden')));
 }
 
 function createColGroup(widths) {
@@ -4233,6 +4483,9 @@ async function renderTable(data, errors) {
     }
 
     const headerRow = data[0] || [];
+    // Hidden columns are tracked by index, so they hold only while the header row is the same.
+    const headerKey = headerRow.join('\x00');
+    if (headerKey !== hiddenColsKey) { hiddenCols.clear(); hiddenColsKey = headerKey; }
     const frozenArr = [...frozenCols].sort((a, b) => a - b);
     const hasFrozen = frozenArr.length > 0;
 
@@ -4256,7 +4509,6 @@ async function renderTable(data, errors) {
     const visibleWidths = columnWidths.filter((_, i) => !frozenCols.has(i));
     const frozenWidths = frozenArr.map(i => columnWidths[i]);
 
-    const totalTableWidth = (hasFrozen ? visibleWidths : columnWidths).reduce((a, b) => a + b, 0);
     const frozenTotalWidth = frozenWidths.reduce((a, b) => a + b, 0);
 
     // Build colgroup for main tables.
@@ -4282,9 +4534,10 @@ async function renderTable(data, errors) {
     if (headerTable) headerTable.appendChild(hasFrozen ? buildMainColGroup() : createColGroup(columnWidths));
     table.appendChild(hasFrozen ? buildMainColGroup() : createColGroup(columnWidths));
 
-    const mainTableWidth = frozenTotalWidth + totalTableWidth;
-    if (headerTable) headerTable.style.width = (hasFrozen ? mainTableWidth : totalTableWidth) + 'px';
-    table.style.width = (hasFrozen ? mainTableWidth : totalTableWidth) + 'px';
+    // Frozen or not, the main tables span every column that is not hidden.
+    const mainTableWidth = shownTableWidth();
+    if (headerTable) headerTable.style.width = mainTableWidth + 'px';
+    table.style.width = mainTableWidth + 'px';
 
     // No padding-left needed — the spacer col handles the offset.
     const scrollbarWidth = tableContainer.offsetWidth - tableContainer.clientWidth;
@@ -4432,6 +4685,7 @@ async function renderTable(data, errors) {
         }
     }
 
+    applyHiddenColumns(); // again, now that the filter row is attached
     updateRowCountBadge();
 
     if (findReplaceBar && !findReplaceBar.classList.contains('hidden')) {

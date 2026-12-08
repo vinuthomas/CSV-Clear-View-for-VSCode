@@ -41,7 +41,7 @@ console.log('\n📋 Wiring');
 const editor = fs.readFileSync(path.join(__dirname, '..', 'src', 'csvEditor.ts'), 'utf8');
 const pkg = require('../package.json');
 assert(/readOnly: isTableFormat/.test(editor), 'JSONL opens read-only');
-assert(/if \(isTableFormat\) \{\s*console\.warn\('CSV ClearView: edit ignored/.test(editor), 'host refuses edits to JSONL');
+assert(/if \(isTableFormat \|\| isGzip\) \{\s*console\.warn\('CSV ClearView: edit ignored/.test(editor), 'host refuses edits to JSONL');
 assert(/delimiter: isTableFormat \? ','/.test(editor), 'converted text is always parsed as comma-delimited');
 const jsonlEditor = pkg.contributes.customEditors.find(e => e.viewType === 'csvClearView.jsonl');
 assert(!!jsonlEditor && jsonlEditor.priority === 'option', 'JSONL is an optional editor, so text stays the default');

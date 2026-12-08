@@ -16,7 +16,7 @@ function assert(condition, testName) {
 }
 
 const csv = fs.readFileSync(path.join(__dirname, '..', 'media', 'csv.js'), 'utf8');
-const src = ['autoColumnWidth', 'setColumnWidth'].map(n => {
+const src = ['autoColumnWidth', 'setColumnWidth', 'shownTableWidth'].map(n => {
     const m = csv.match(new RegExp(`function ${n}\\([\\s\\S]*?\\n}\\n`));
     if (!m) { throw new Error(`${n} not found in media/csv.js`); }
     return m[0];
@@ -32,7 +32,7 @@ function make(columnWidths, frozen) {
     const headerTable = fakeTable(columnWidths.length - frozen.length + (frozen.length ? 1 : 0));
     const table = fakeTable(headerTable.cols.length);
     const fns = new Function('columnWidths', 'frozenCols', 'headerTable', 'table',
-        `${src}; return { autoColumnWidth, setColumnWidth };`)(columnWidths, new Set(frozen), headerTable, table);
+        `const hiddenCols = new Set(); ${src}; return { autoColumnWidth, setColumnWidth };`)(columnWidths, new Set(frozen), headerTable, table);
     return { ...fns, headerTable, table, columnWidths };
 }
 

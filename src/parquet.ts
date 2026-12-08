@@ -1,12 +1,12 @@
-import { asyncBufferFromFile, parquetMetadataAsync, parquetReadObjects, parquetSchema } from 'hyparquet';
+import * as hyparquet from 'hyparquet';
+import { parquetMetadataAsync, parquetReadObjects, parquetSchema } from 'hyparquet';
 import type { AsyncBuffer, FileMetaData } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 
-// The Node build of hyparquet exports this, but its typings live behind an
-// `exports` condition our commonjs moduleResolution does not read.
-declare module 'hyparquet' {
-	export function asyncBufferFromFile(filename: string): Promise<AsyncBuffer>;
-}
+// Only the Node build of hyparquet exports asyncBufferFromFile (and its typings sit
+// behind an `exports` condition we do not read). Looked up by name so the web
+// build, which never calls it, does not warn about a missing export.
+const asyncBufferFromFile: (filename: string) => Promise<AsyncBuffer> = (hyparquet as any)['asyncBufferFromFile'];
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -38,9 +38,14 @@ export interface ParquetFile {
 	uncompressedBytes: number;
 }
 
-/** Read a Parquet file's footer. Rows are read later, a range at a time. */
-export async function openParquet(fsPath: string): Promise<ParquetFile> {
-	const file = await asyncBufferFromFile(fsPath);
+/**
+ * Read a Parquet file's footer. Rows are read later, a range at a time.
+ * Pass a path to read ranges from disk, or the whole file's bytes where there is no disk (web).
+ */
+export async function openParquet(source: string | Uint8Array): Promise<ParquetFile> {
+	const file: AsyncBuffer = typeof source === 'string'
+		? await asyncBufferFromFile(source)
+		: source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength) as ArrayBuffer;
 	const metadata = await parquetMetadataAsync(file);
 	return {
 		file,

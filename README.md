@@ -77,6 +77,7 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 - **Alternating Rows:** Zebra-striping for improved row readability
 - **Freeze Panes:** Right-click any column header and choose **Freeze pane here** for Excel-style frozen columns
 - **Resize Columns:** Drag the right edge of a column header to resize it; double-click the edge to fit the content again
+- **Hide Columns:** Right-click a column header and choose **Hide column** to get wide files out of the way; **Show hidden columns** brings them back. SQL, profiling and exports still see every column
 
 ### 🔍 Data Analysis & Profiling
 - **SQL Queries:** Run full SQL SELECT statements on your CSV data (powered by AlaSQL)
@@ -89,6 +90,7 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
   - String: length stats, frequency distribution
   - All: null count, distinct values, top-5 most common values
 - **Schema Summary Panel:** Click **Profile** for a complete data dictionary showing type, nulls, distinct count, and ranges for every column
+- **Quick Chart:** Click **Chart** for a bar or line chart of the current view — filters, sorting and SQL results apply, so `GROUP BY` output charts in one click. Bars sum a numeric column (or count rows) per category; lines plot one point per row
 - **Data Type Inference:** Automatic detection of integers, floats, dates, booleans, and strings with visual badges
 - **Export:** Click **Export** to save your data via a native save dialog
   - **Full File:** export the entire file to JSON, Markdown table, or HTML table
@@ -122,7 +124,7 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 - **Remove Duplicates:** After **Duplicates** finds repeated rows, **Remove duplicates** deletes them and keeps the first of each
 - **Find & Replace:** Search and replace across the rows in the current view (filters applied)
 - **Comment Lines:** Lines starting with `#` (outside quoted fields) are kept out of the grid, SQL, stats and exports, and written back where they were when you save. Change the prefix, or turn this off, with `csvClearView.commentPrefix`
-- **Read-only views:** Editing is off for Excel, JSONL and Parquet files, regex delimiters, Show Head / Show Tail, Paged View, and SQL query results (click **Reset** to edit again)
+- **Read-only views:** Editing is off for Excel, JSONL, Parquet and gzipped files, regex delimiters, Show Head / Show Tail, Paged View, and SQL query results (click **Reset** to edit again)
 - **CSV Linting:** Automatic detection of rows with inconsistent column counts and unclosed quotes, marked in the scrollbar
 - **Raw File View:** Click **Raw** to flip between the table and the underlying file text — perfect for eyeballing a row with a stray delimiter, then flip back
 - **Open in Text Editor:** Parse errors include a one-click button that reopens the file in VS Code's text editor so you can fix the offending line directly
@@ -130,6 +132,8 @@ Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in th
 ### 🔧 Format Flexibility
 - **Excel (.xlsx) Viewing:** Open `.xlsx` workbooks directly — each sheet renders through the same colored grid, SQL query, filter, profile, and export tools as CSV. Multi-sheet workbooks get a **sheet-tab switcher** in the toolbar. Currently read-only (no cell editing or save-back to Excel).
 - **JSONL / NDJSON Viewing:** Right-click a `.jsonl` or `.ndjson` file → **Open with CSV ClearView** (or **Reopen Editor With…**) to see it as a table: one row per line, one column per top-level key, nested values shown as JSON. Lines that aren't a JSON object go in a `_raw` column instead of being dropped. Read-only, up to 500MB
+- **Expand JSON Columns:** Right-click a column of JSON objects → **Expand JSON column** to split one level into `name.key` columns you can sort, filter and query. Works on CSV (as an undoable edit) and on JSONL and Parquet (view only)
+- **Gzipped CSV / TSV:** `.csv.gz` and `.tsv.gz` open directly, read-only, without unpacking them first (up to 500MB uncompressed)
 - **Parquet (.parquet) Viewing:** Open Parquet files directly, read-only. 64-bit integers keep full precision, dates and timestamps show as ISO 8601, nested list/map/struct columns show as JSON, and binary values show as `<binary N bytes>`. Files that expand past the Safe Mode threshold (uncompressed size) offer the same choices as large CSVs: Open Full File, Paged View, or Show Head / Show Tail (first or last 1,000 rows).
 - **Auto-Delimiter Detection:** Automatically recognizes comma, tab, pipe, and semicolon delimiters
 - **Multi-Character Delimiters:** Files separated by `||`, `::`, `<SEP>` or any other string parse correctly — pick **Custom…** from the delimiter badge. Fully editable and saved back with the same separator
@@ -303,6 +307,7 @@ SELECT * FROM ? WHERE [Status] = 'Active' AND [Revenue] > 10000
 | `.csv` | Auto-detected | Usually comma, but intelligently detects tab, pipe, semicolon |
 | `.tsv`, `.tab` | Tab | Tab-separated values |
 | `.psv` | Pipe (`\|`) | Pipe-separated values |
+| `.csv.gz`, `.tsv.gz` | Auto-detected | Gzip-compressed text — read-only, up to 500MB uncompressed |
 | `.xlsx` | N/A | Excel workbook — read-only, with a sheet-tab switcher for multi-sheet files |
 | `.jsonl`, `.ndjson` | N/A | JSON Lines — read-only table; opens in the text editor by default, use **Open with CSV ClearView** |
 | `.parquet` | N/A | Parquet file — read-only; large files offer Paged View and Show Head / Show Tail |

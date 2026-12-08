@@ -36,7 +36,7 @@ assert(/id="switch-to-paged"/.test(host), 'prompt has a Paged View button');
 assert(/id="switch-to-text"/.test(host), 'prompt keeps the Plain Text button');
 assert(/id="continue-waiting"/.test(host), 'prompt keeps the Continue button');
 assert(/const pagedOk = !!\(message\.config && message\.config\.pagedViewAvailable\);/.test(csv) && /switchToPagedBtn\.classList\.toggle\('hidden', !pagedOk\)/.test(csv), 'Paged View button follows pagedViewAvailable');
-assert(/pagedViewAvailable: !isConverted/.test(host), 'host offers Paged View for CSV and Parquet, not Excel or JSONL');
+assert(/pagedViewAvailable: canPage/.test(host) && /const canPage = !isConverted && !isGzip && \(isParquet \|\| localFs\);/.test(host), 'host offers Paged View for CSV and Parquet, not Excel or JSONL');
 assert(/switchToTextBtn\.classList\.toggle\('hidden', !!sourceFormat\)/.test(csv), 'Plain Text is hidden for converted files');
 assert(/delimiterDisplay\.classList\.toggle\('hidden', !!sourceFormat\)/.test(csv), 'delimiter badge is hidden for converted files');
 assert(/Loading \$\{formatLabel\}\.\.\./.test(host), 'loader names the file format');
@@ -55,7 +55,7 @@ assert(!!handler && /postMessage\(\{ type: 'switchToPagedView' \}\)/.test(handle
 
 const hostCase = host.match(/case 'switchToPagedView': \{[\s\S]*?\n\t+\}/);
 assert(!!hostCase, 'host handles switchToPagedView');
-assert(!!hostCase && /isConverted \|\| viewMode === 'chunked'/.test(hostCase[0]), 'host ignores the switch for Excel and JSONL (Parquet has a Paged View)');
+assert(!!hostCase && /!canPage \|\| viewMode === 'chunked'/.test(hostCase[0]), 'host ignores the switch for Excel and JSONL (Parquet has a Paged View)');
 assert(!!hostCase && /viewMode = 'chunked'/.test(hostCase[0]), 'host switches to chunked mode');
 assert(!!hostCase && /await updateWebview\(\)/.test(hostCase[0]), 'host resends the file');
 

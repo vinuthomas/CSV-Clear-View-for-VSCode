@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as ExcelJS from 'exceljs';
 import * as os from 'os';
@@ -10,6 +9,18 @@ import { cleanFloatNoise } from './sqlResult';
 import { diffText, applyChange } from './textDiff';
 import { csvEscapeField, jsonlToCsv } from './toCsv';
 import { openParquet, readParquetLines, ParquetFile } from './parquet';
+import { gunzip, isGzipPath } from './gzip';
+
+// TextDecoder/TextEncoder rather than Buffer: the web extension host has no Buffer.
+// ignoreBOM keeps a leading BOM in the text, as Buffer.toString did, so saving preserves it.
+const utf8Decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+const decodeUtf8 = (bytes: Uint8Array): string => utf8Decoder.decode(bytes);
+const encodeUtf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+/** True when the file can be read with Node's fs: not in the web host, not on a virtual file system. */
+function hasLocalFs(uri: vscode.Uri): boolean {
+	return uri.scheme === 'file' && typeof fs.openSync === 'function';
+}
 
 let _alasql: ((query: string, params?: any[]) => any) | null = null;
 function getAlasql(): (query: string, params?: any[]) => any {
@@ -129,7 +140,8 @@ const CHUNKED_MODE_THRESHOLD = 500 * 1024 * 1024; // 500 MB
 const PARQUET_SAMPLE_ROWS = 1000; // Show Head / Show Tail for Parquet
 const CHUNK_ROWS = 500; // rows per page delivered to the webview
 // Largest SQL request/result message this machine should attempt (see sqlLimits.ts).
-const SQL_PAYLOAD_LIMIT = computeSqlPayloadLimit(os.totalmem());
+// The web host cannot read physical memory: assume a modest 8 GB there.
+const SQL_PAYLOAD_LIMIT = computeSqlPayloadLimit(typeof os.totalmem === 'function' ? os.totalmem() : 8 * 1024 ** 3);
 
 /**
  * Define a custom document for CSV files.
@@ -218,7 +230,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 		if (openContext.backupId) {
 			// Restoring unsaved edits after a restart (hot exit).
 			const backup = await vscode.workspace.fs.readFile(vscode.Uri.parse(openContext.backupId));
-			document.text = Buffer.from(backup).toString('utf8');
+			document.text = decodeUtf8(backup);
 			document.dirty = true;
 		}
 		return document;
@@ -250,6 +262,13 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 		const isParquet = isParquetFile(document.uri);
 		// Shown as a table of CSV text: read-only, comma-delimited, no comment lines.
 		const isTableFormat = isConverted || isParquet;
+		// shortcut: gzipped text is read-only and always loaded whole; add write-back or streaming if users ask
+		const isGzip = isGzipPath(document.uri.path);
+		const localFs = hasLocalFs(document.uri);
+		// Paged View streams CSV rows with Node's fs; Parquet pages come from row groups, so they work anywhere.
+		const canPage = !isConverted && !isGzip && (isParquet || localFs);
+		// The delimiter hint comes from the name without ".gz": data.tsv.gz is tab-separated.
+		const fileExtension = document.uri.path.replace(/\.gz$/i, '').split('.').pop()?.toLowerCase() || 'csv';
 
 		const config = vscode.workspace.getConfiguration('csvClearView');
 		const safeModeThresholdMB = config.get<number>('safeModeThreshold') || 20;
@@ -270,7 +289,8 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 			if (workbook) { return workbook; }
 			const wb = new ExcelJS.Workbook();
 			const bytes = await vscode.workspace.fs.readFile(document.uri);
-			await wb.xlsx.load(Buffer.from(bytes) as any);
+			const NodeBuffer = (globalThis as any).Buffer; // absent in the web host, where ExcelJS's browser build takes the bytes as they are
+			await wb.xlsx.load((NodeBuffer ? NodeBuffer.from(bytes) : bytes) as any);
 			workbook = wb;
 			return wb;
 		};
@@ -279,7 +299,9 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 		// Rows are decoded per request: a line range for full/head/tail, a page for Paged View.
 		let parquet: ParquetFile | null = null;
 		const ensureParquet = async (): Promise<ParquetFile> => {
-			if (!parquet) { parquet = await openParquet(document.uri.fsPath); }
+			if (!parquet) {
+				parquet = await openParquet(localFs ? document.uri.fsPath : await vscode.workspace.fs.readFile(document.uri));
+			}
 			return parquet;
 		};
 		const parquetCsv = async (start: number, count: number, withHeader = false): Promise<string> => {
@@ -304,7 +326,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 		// format, so we always fully parse the workbook, just warning first
 		// if it's large enough that parsing may be slow.
 		// ----------------------------------------------------------------
-		if (isConverted) {
+		if (isConverted || isGzip) {
 			if (document.size > LARGE_FILE_THRESHOLD) {
 				vscode.window.showWarningMessage(
 					`CSV ClearView: "${document.uri.fsPath.split(/[\\/]/).pop()}" is large (${(document.size / (1024 * 1024)).toFixed(2)} MB) — loading the full ${isExcel ? 'workbook' : 'file'} may be slow.`
@@ -322,14 +344,14 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					description: 'Load all data into the grid (may be slow)',
 					detail: isParquet ? `Uncompressed size: ${sizeMB} MB` : `Full file size: ${sizeMB} MB`
 				}]),
-				{
+				...(canPage ? [{
 					id: 'chunked' as ViewMode,
 					label: '$(list-flat) Paged View',
 					description: 'Stream rows on demand — works for any file size',
 					detail: isHuge
 						? `${isParquet ? 'Data expands to' : 'File is'} ${(openSize / (1024 * 1024 * 1024)).toFixed(2)} GB — full load is disabled`
 						: undefined
-				},
+				}] : []),
 				{
 					id: 'head',
 					label: '$(arrow-up) Show Head',
@@ -359,7 +381,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 				viewMode = selection.id;
 			} else {
 				// User cancelled — default to chunked for huge files, head otherwise
-				viewMode = isHuge ? 'chunked' : 'head';
+				viewMode = isHuge && canPage ? 'chunked' : 'head';
 			}
 		}
 
@@ -389,6 +411,11 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 				let parquetExtras: Record<string, number> | undefined;
 
 				if (isExcel) {
+					if (typeof ExcelJS.Workbook !== 'function') {
+						// shortcut: the web build ships without ExcelJS (see webpack.config.js); add a crypto-free xlsx reader if web users ask
+						vscode.window.showErrorMessage('CSV ClearView: Excel files are not supported in VS Code for the Web yet. Open this workbook in desktop VS Code.');
+						return;
+					}
 					const wb = await ensureWorkbook();
 					if (!activeSheetName || !wb.getWorksheet(activeSheetName)) {
 						activeSheetName = wb.worksheets[0]?.name ?? null;
@@ -403,7 +430,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 						vscode.window.showErrorMessage(`CSV ClearView: JSONL files over ${CHUNKED_MODE_THRESHOLD / (1024 * 1024)} MB are too large to open as a table. Use Reopen Editor With… → Text Editor.`);
 						return;
 					}
-					text = jsonlToCsv(Buffer.from(await vscode.workspace.fs.readFile(document.uri)).toString('utf8'));
+					text = jsonlToCsv(decodeUtf8(await vscode.workspace.fs.readFile(document.uri)));
 				} else if (isParquet) {
 					// Lines number like a CSV file's: 0 is the header, i is data row i - 1.
 					const pq = await ensureParquet();
@@ -427,7 +454,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					// the background.
 					const FIRST_CHUNK_BYTES = 512 * 1024;
 					const firstBytes = await this.readRange(document.uri, 0, FIRST_CHUNK_BYTES);
-					let firstText = Buffer.from(firstBytes).toString('utf8');
+					let firstText = decodeUtf8(firstBytes);
 					// Trim to a complete line
 					const lastNl = firstText.lastIndexOf('\n');
 					if (lastNl !== -1) { firstText = firstText.substring(0, lastNl + 1); }
@@ -440,7 +467,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					viewMode: 'chunked',
 					totalRows: -1,        // placeholder — updated once index is ready
 					chunkSize: CHUNK_ROWS,
-					fileExtension: document.uri.fsPath.split('.').pop()?.toLowerCase() || 'csv',
+					fileExtension,
 					config: {
 						stickyHeader: cfg.get('stickyHeader'),
 						alternatingRows: cfg.get('alternatingRows'),
@@ -471,14 +498,14 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 				} else if (viewMode === 'full' || viewMode === 'text') {
 					if (document.text === null) {
 						const uint8Array = await vscode.workspace.fs.readFile(document.uri);
-						document.text = Buffer.from(uint8Array).toString('utf8');
+						document.text = decodeUtf8(isGzip ? await gunzip(uint8Array, CHUNKED_MODE_THRESHOLD) : uint8Array);
 					}
 					text = document.text;
 				} else if (viewMode === 'head') {
 					// Read the first 256KB as a safe "head" buffer
 					const headSize = Math.min(document.size, 256 * 1024);
 					const uint8Array = await this.readRange(document.uri, 0, headSize);
-					text = Buffer.from(uint8Array).toString('utf8');
+					text = decodeUtf8(uint8Array);
 					// Ensure we don't end with a partial line
 					const lastNewline = text.lastIndexOf('\n');
 					if (lastNewline !== -1) {
@@ -494,7 +521,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					if (hasHeaders) {
 						const headerSize = Math.min(currentSize, 10 * 1024);
 						const headerBytes = await this.readRange(document.uri, 0, headerSize);
-						headerText = Buffer.from(headerBytes).toString('utf8');
+						headerText = decodeUtf8(headerBytes);
 						const firstNewline = headerText.indexOf('\n');
 						if (firstNewline !== -1) {
 							headerText = headerText.substring(0, firstNewline + 1);
@@ -504,7 +531,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					// Read tail (last 256KB)
 					const tailSize = Math.min(currentSize, 256 * 1024);
 					const tailBytes = await this.readRange(document.uri, currentSize - tailSize, tailSize);
-					let tailText = Buffer.from(tailBytes).toString('utf8');
+					let tailText = decodeUtf8(tailBytes);
 					// Ensure we start with a full line
 					const firstNewlineInTail = tailText.indexOf('\n');
 					if (firstNewlineInTail !== -1) {
@@ -522,7 +549,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					isUndo,
 					isLargeFile: isLargeFile,
 					viewMode: viewMode,
-					fileExtension: document.uri.fsPath.split('.').pop()?.toLowerCase() || 'csv',
+					fileExtension,
 					...(excelSheets ? { sheets: excelSheets, activeSheet: excelActiveSheet } : {}),
 					...parquetExtras,
 					config: {
@@ -538,17 +565,17 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 						firstRowIsHeader: hasHeaders,
 						// These formats have no comment lines: a leading # there is cell data.
 						commentPrefix: isTableFormat ? '' : (cfg.get<string>('commentPrefix') ?? '#'),
-						readOnly: isTableFormat,
+						readOnly: isTableFormat || isGzip,
 						// Drives format-specific UI: no delimiter badge, no Plain Text for converted files.
 						sourceFormat: sourceFormatOf(document.uri),
-						pagedViewAvailable: !isConverted,
+						pagedViewAvailable: canPage,
 						sqlPayloadLimit: SQL_PAYLOAD_LIMIT
 					}
 				});
 			} catch (err) {
 				console.error('Error updating webview:', err);
-				vscode.window.showErrorMessage(isParquet
-					? `Error loading Parquet file: ${err instanceof Error ? err.message : String(err)}`
+				vscode.window.showErrorMessage(isParquet || isGzip
+					? `Error loading ${isParquet ? 'Parquet' : 'gzip'} file: ${err instanceof Error ? err.message : String(err)}`
 					: `Error loading ${isExcel ? 'Excel' : isJsonl ? 'JSONL' : 'CSV'} file contents.`);
 			}
 		};
@@ -559,7 +586,9 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 		updateWebview();
 
 		// Handle file changes
-		const watcher = vscode.workspace.createFileSystemWatcher(document.uri.fsPath);
+		// A pattern relative to the file's folder also works on virtual file systems (vscode.dev).
+		const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(
+			vscode.Uri.joinPath(document.uri, '..'), document.uri.path.split('/').pop() || '*'));
 		// Our own saves are skipped (document.selfWrite holds their mtime): the webview
 		// already shows that content, and reloading would clear filters/sort/query.
 		const watcherListener = watcher.onDidChange(async () => {
@@ -593,8 +622,8 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 		webviewPanel.webview.onDidReceiveMessage(async e => {
 			switch (e.type) {
 				case 'edit':
-					if (isTableFormat) {
-						console.warn('CSV ClearView: edit ignored — converted files (Excel, JSONL, Parquet) are read-only');
+					if (isTableFormat || isGzip) {
+						console.warn('CSV ClearView: edit ignored — converted and gzipped files are read-only');
 						return;
 					}
 					// Paged/Head/Tail hold only part of the file: saving would overwrite the rest.
@@ -613,7 +642,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					}
 					{
 						const before = document.text
-							?? Buffer.from(await vscode.workspace.fs.readFile(document.uri)).toString('utf8');
+							?? decodeUtf8(await vscode.workspace.fs.readFile(document.uri));
 						if (before === e.text) { return; }
 						// Keep only the changed span per undo step, not a full copy of the file.
 						const change = diffText(before, e.text);
@@ -682,14 +711,14 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 						vscode.window.showErrorMessage('CSV ClearView: Export payload too large.');
 						return;
 					}
-					const baseName = document.uri.fsPath.split(/[\\/]/).pop()?.replace(/\.[^./\\]+$/, '') || 'export';
+					const baseName = document.uri.path.split('/').pop()?.replace(/\.gz$/i, '').replace(/\.[^./]+$/, '') || 'export';
 					const suffix = e.scope === 'view' ? '-view' : '';
 					const saveUri = await vscode.window.showSaveDialog({
-						defaultUri: vscode.Uri.file(`${baseName}${suffix}.${formatInfo.ext}`),
+						defaultUri: vscode.Uri.joinPath(document.uri, '..', `${baseName}${suffix}.${formatInfo.ext}`),
 						filters: { [formatInfo.filterName]: [formatInfo.ext] }
 					});
 					if (!saveUri) { return; }
-					await vscode.workspace.fs.writeFile(saveUri, Buffer.from(e.content, 'utf8'));
+					await vscode.workspace.fs.writeFile(saveUri, encodeUtf8(e.content));
 					vscode.window.showInformationMessage(`Exported: ${saveUri.fsPath}`);
 					return;
 				}
@@ -782,7 +811,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 				case 'switchToPagedView': {
 					// From the slow-load prompt: abandon the full in-memory load and
 					// stream the file a page at a time instead (works at any size).
-					if (isConverted || viewMode === 'chunked') { return; }
+					if (!canPage || viewMode === 'chunked') { return; }
 					viewMode = 'chunked';
 					await updateWebview();
 					return;
@@ -1006,6 +1035,10 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 
 	private async readRange(uri: vscode.Uri, offset: number, length: number): Promise<Uint8Array> {
 		if (length <= 0) { return new Uint8Array(0); }
+		if (!hasLocalFs(uri)) {
+			// shortcut: no ranged reads on virtual file systems, so the whole file is fetched; fine at vscode.dev sizes
+			return (await vscode.workspace.fs.readFile(uri)).subarray(offset, offset + length);
+		}
 		const fd = fs.openSync(uri.fsPath, 'r');
 		try {
 			const buffer = Buffer.alloc(length);
@@ -1017,12 +1050,12 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 	}
 
 	private async saveDocument(document: CsvDocument, text: string) {
-		const uint8Array = Buffer.from(text, 'utf8');
-		await vscode.workspace.fs.writeFile(document.uri, uint8Array);
+		await vscode.workspace.fs.writeFile(document.uri, encodeUtf8(text));
 	}
 
 	async saveCustomDocument(document: CsvDocument, _cancellation: vscode.CancellationToken): Promise<void> {
 		if (document.text === null) { return; } // nothing loaded, so nothing edited
+		if (isGzipPath(document.uri.path)) { return; } // read-only: never overwrite the archive with plain text
 		document.selfWrite = this.saveDocument(document, document.text)
 			.then(async () => (await vscode.workspace.fs.stat(document.uri)).mtime);
 		await document.selfWrite; // a failure propagates so VS Code reports it and keeps the file dirty
@@ -1031,14 +1064,14 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 
 	async saveCustomDocumentAs(document: CsvDocument, destination: vscode.Uri, _cancellation: vscode.CancellationToken): Promise<void> {
 		const uint8Array = document.text !== null
-			? Buffer.from(document.text, 'utf8')
+			? encodeUtf8(document.text)
 			: await vscode.workspace.fs.readFile(document.uri);
 		await vscode.workspace.fs.writeFile(destination, uint8Array);
 	}
 
 	async backupCustomDocument(document: CsvDocument, context: vscode.CustomDocumentBackupContext, _token: vscode.CancellationToken): Promise<vscode.CustomDocumentBackup> {
 		const bytes = document.text !== null
-			? Buffer.from(document.text, 'utf8')
+			? encodeUtf8(document.text)
 			: await vscode.workspace.fs.readFile(document.uri);
 		await vscode.workspace.fs.writeFile(context.destination, bytes);
 		return {
@@ -1112,6 +1145,7 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					<button id="find-replace-btn" class="toolbar-btn" title="Find &amp; Replace (Ctrl/Cmd+F)">Find</button>
 						<button id="profile-btn" class="toolbar-btn" title="Toggle column profile panel">Profile</button>
 						<button id="dupes-btn" class="toolbar-btn" title="Find duplicate rows">Duplicates</button>
+						<button id="chart-btn" class="toolbar-btn" title="Chart the current view as bars or a line">Chart</button>
 						<button id="raw-view-btn" class="toolbar-btn" title="Toggle between table and raw file view">Raw</button>
 						<div class="toolbar-right">
 							<div id="delimiter-display" class="delimiter-badge hidden" title="Click to change delimiter">Delim: ,</div>
@@ -1164,6 +1198,21 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 					</div>
 				</div>
 			</div>
+			<div id="chart-modal" class="goto-row-modal hidden">
+				<div class="export-modal-inner chart-modal-inner">
+					<div class="export-modal-header">
+						<span>Chart <span class="export-hint">(current view: filters, sort &amp; query results applied)</span></span>
+						<button id="chart-modal-close" title="Close">✕</button>
+					</div>
+					<div class="chart-controls">
+						<label>Type <select id="chart-type"><option value="bar">Bar</option><option value="line">Line</option></select></label>
+						<label>X <select id="chart-x"></select></label>
+						<label>Y <select id="chart-y"></select></label>
+					</div>
+					<div id="chart-area" class="chart-area"></div>
+					<div id="chart-note" class="export-hint"></div>
+				</div>
+			</div>
 			<div id="goto-row-modal" class="goto-row-modal hidden">
 				<div class="goto-row-inner">
 					<label for="goto-row-input">Go to row:</label>
@@ -1193,5 +1242,6 @@ export class CsvEditorProvider implements vscode.CustomEditorProvider<CsvDocumen
 }
 
 function getNonce(): string {
-	return crypto.randomBytes(16).toString('hex');
+	const bytes: Uint8Array = (globalThis as any).crypto.getRandomValues(new Uint8Array(16)); // Web Crypto: Node and web hosts
+	return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
