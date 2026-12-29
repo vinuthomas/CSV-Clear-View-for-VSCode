@@ -37,6 +37,8 @@ Built for data engineers, analysts, and developers who would rather not open Exc
 3. **Query it** — type SQL in the query bar: `SELECT * FROM ? WHERE [Department] = 'Sales' ORDER BY [Salary] DESC`
 4. **Explore it** — click **Profile** for a summary of every column, or Shift+click a column header for stats and a histogram.
 
+Gzipped `.csv.gz` and `.tsv.gz` files also open in the grid, read-only.
+
 Have a `.jsonl`, `.ndjson`, `.log`, `.txt`, or `.dat` file? Right-click it in the Explorer and choose **Open with CSV ClearView**.
 
 ## Screenshots

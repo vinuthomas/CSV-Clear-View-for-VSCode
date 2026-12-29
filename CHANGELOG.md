@@ -2,6 +2,12 @@
 
 All notable changes to the "CSV ClearView" extension will be documented in this file.
 
+## [2.2.1] - 2026-12-29
+
+### Security
+
+- Updated development dependencies to address reported vulnerabilities in `semver`, `unzipper` and the packaging tool's HTML parsing dependencies. These packages are not used by the extension's CSV and Excel readers.
+
 ## [2.2.0] - 2026-12-08
 
 ### Added
